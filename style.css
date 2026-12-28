@@ -2733,6 +2733,62 @@ html[data-theme='light'] .era-badge {
   border-radius: 999px;
 }
 
+.lb-qual-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 12px;
+  padding: 11px 14px;
+  background: linear-gradient(135deg, rgba(var(--cyan-rgb), 0.1), rgba(251, 191, 36, 0.07));
+  border: 1px solid rgba(var(--cyan-rgb), 0.42);
+  border-radius: var(--radius-sm);
+}
+
+.lb-qual-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lb-qual-title {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--cyan);
+}
+
+.lb-qual-count {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-qual-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.lb-qual-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.lb-qual-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan), var(--gold));
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
 .leaderboard-rule-banner {
   margin-bottom: 14px;
   padding: 9px 12px;

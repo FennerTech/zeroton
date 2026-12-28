@@ -4,7 +4,7 @@
  * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
  */
 
-import { Storage } from './storage.js?v=7';
+import { Storage } from './storage.js?v=8';
 
 const global = window;
 const { I18n, Rules, Extras } = global.ZeroToN;
@@ -141,6 +141,7 @@ const appState = {
     dom.lbModeSwitch = document.getElementById('lb-mode-switch');
     dom.lbModeButtons = Array.from(document.querySelectorAll('#lb-mode-switch [data-lb-mode]'));
     dom.lbWeekBadge = document.getElementById('lb-week-badge');
+    dom.lbQualCard = document.getElementById('lb-qual-card');
     dom.rivalTracker = document.getElementById('rival-tracker');
     dom.leaderboardContainer = document.getElementById('leaderboard-container');
     dom.codexCounter = document.getElementById('codex-counter');
@@ -743,7 +744,8 @@ const appState = {
     wrap.className = 'lb-stars-list';
     let hasAny = false;
 
-    Storage.STAR_TIERS.forEach((tier) => {
+    // Display stars strictly in noble ranking priority: Rhodium -> Gold -> Silver -> Copper -> Iron
+    Storage.STAR_TIERS_NOBLE.forEach((tier) => {
       const count = stars && stars[tier.id] ? stars[tier.id] : 0;
       if (count <= 0) return;
       hasAny = true;
@@ -867,10 +869,64 @@ const appState = {
     return appState.leaderboardData;
   }
 
+  function renderLeaderboardQualificationBanner() {
+    if (!dom.lbQualCard) return;
+    const minClicks = Storage.LEADERBOARD_MIN_CLICKS || 42;
+    const allTimeStats = appState.leaderboardData.currentUserStats;
+    const prog = appState.playerProgress;
+    const totalClicks = Math.max(
+      allTimeStats ? allTimeStats.clicks : 0,
+      prog ? prog.clicks : 0
+    );
+
+    if (totalClicks >= minClicks) {
+      dom.lbQualCard.classList.add('hidden');
+      return;
+    }
+
+    const remaining = Math.max(0, minClicks - totalClicks);
+    const pct = Math.min(100, (totalClicks / minClicks) * 100);
+
+    dom.lbQualCard.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.className = 'lb-qual-head';
+
+    const title = document.createElement('span');
+    title.className = 'lb-qual-title';
+    title.textContent = I18n.t('leaderboard.qualTitle');
+
+    const count = document.createElement('span');
+    count.className = 'lb-qual-count';
+    count.textContent = I18n.formatNumber(totalClicks) + ' / ' + I18n.formatNumber(minClicks);
+
+    head.appendChild(title);
+    head.appendChild(count);
+
+    const desc = document.createElement('p');
+    desc.className = 'lb-qual-desc';
+    desc.textContent = I18n.t('leaderboard.qualDesc').replace(
+      '{remaining}',
+      I18n.formatNumber(remaining)
+    );
+
+    const track = document.createElement('div');
+    track.className = 'lb-qual-track';
+    const fill = document.createElement('div');
+    fill.className = 'lb-qual-fill';
+    fill.style.width = pct.toFixed(1) + '%';
+    track.appendChild(fill);
+
+    dom.lbQualCard.appendChild(head);
+    dom.lbQualCard.appendChild(desc);
+    dom.lbQualCard.appendChild(track);
+    dom.lbQualCard.classList.remove('hidden');
+  }
+
   function renderRivalTracker() {
     const isWeekly = appState.leaderboardMode === 'weekly';
     const { currentUserStats, nextRival } = getActiveLeaderboardSlice();
-    if (!currentUserStats) {
+    if (!currentUserStats || !currentUserStats.qualified || !currentUserStats.rank) {
       dom.rivalTracker.classList.add('hidden');
       return;
     }
@@ -897,8 +953,8 @@ const appState = {
         .replace('{targetRank}', I18n.formatNumber(nextRival.rank))
         .replace('{name}', nextRival.name);
     } else {
-      // Tied on special numbers — determine which strict star tier breaks the tie
-      const order = ['iron', 'copper', 'silver', 'gold', 'rhodium'];
+      // Tied on special numbers — determine which noble star tier breaks the tie (Rhodium -> Iron)
+      const order = ['rhodium', 'gold', 'silver', 'copper', 'iron'];
       let decisiveStar = null;
       for (let i = 0; i < order.length; i++) {
         const key = order[i];
@@ -949,6 +1005,7 @@ const appState = {
       }
     }
 
+    renderLeaderboardQualificationBanner();
     renderRivalTracker();
     const { topPlayers, currentUserOutsideTop } = slice;
     dom.leaderboardContainer.innerHTML = '';
@@ -2270,18 +2327,17 @@ const appState = {
 
       const highlights = await Storage.getHighlights();
 
-      // Compute true total Hall of Fame count (never frozen at the 50-item page cap!)
+      // Compute true total Hall of Fame count across ALL players (including < 42 clicks)
       const sumPlayerHits =
-        (leaderboardData.topPlayers || []).reduce(
-          (acc, p) => acc + (Number(p.hofCount) || 0),
-          0
-        ) +
-        (leaderboardData.currentUserOutsideTop
-          ? Number(leaderboardData.currentUserOutsideTop.hofCount) || 0
-          : 0);
+        typeof leaderboardData.allPlayersHofSum === 'number'
+          ? leaderboardData.allPlayersHofSum
+          : (leaderboardData.topPlayers || []).reduce(
+              (acc, p) => acc + (Number(p.hofCount) || 0),
+              0
+            );
       const totalHoFCount = Math.max(hofResult.totalLoaded, sumPlayerHits);
       const totalHoFHasMore = Boolean(
-        hofResult.hasMore && (leaderboardData.totalPlayers || 0) >= 50
+        hofResult.hasMore && (leaderboardData.totalFetchedPlayers || 0) >= 50
       );
 
       appState.counterState = {
@@ -2360,7 +2416,11 @@ const appState = {
         return;
       }
 
-      await refreshAllData({ force: Boolean(result.hofEntry || result.batonOverwrote99) });
+      await refreshAllData({
+        force: Boolean(
+          result.hofEntry || result.batonOverwrote99 || result.justQualifiedLeaderboard
+        ),
+      });
       triggerCounterFlash(result.rarity);
 
       // Audio & Particle feedback
@@ -2385,6 +2445,8 @@ const appState = {
           batonBlocked01: result.batonBlocked01,
           hofEntry: result.hofEntry,
         });
+      } else if (result.justQualifiedLeaderboard) {
+        showInfoToast('leaderboard.qualToastTitle', 'leaderboard.qualToastBody');
       } else if (result.batonBlocked01) {
         showInfoToast('batonNotice.blocked01Title', 'batonNotice.blocked01Body');
       } else if (result.luckyHitEnding) {

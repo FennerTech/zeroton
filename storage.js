@@ -76,6 +76,7 @@ const CACHE_TTL_MS = 20 * 1000; // 20s short-term cache for lists
 const ERAS_CACHE_TTL_MS = 60 * 1000; // 60s cache for rare global eras
 const HOF_PAGE_SIZE = 50;
 const LEADERBOARD_LIMIT = 50;
+const LEADERBOARD_MIN_CLICKS = 42; // One-time qualification threshold to appear on the Leaderboard
 const SEVEN_DAYS_MS = 7 * 24 * 3600 * 1000;
 const LAUNCH_WEEK_KEY = '2026-W53'; // Launch week (Mon Dec 28, 2026) — existing day-1 totals count toward this week
 
@@ -86,6 +87,9 @@ const STAR_TIERS = [
   { id: 'gold', shortKey: 'g', hours: 12, thresholdMs: 12 * HOUR_MS },
   { id: 'rhodium', shortKey: 'r', hours: 24, thresholdMs: 24 * HOUR_MS },
 ];
+
+// Noble priority order for Leaderboard sorting & left-to-right display
+const STAR_TIERS_NOBLE = STAR_TIERS.slice().reverse();
 
 const STAR_SHORT_MAP = {
   iron: 'i',
@@ -210,11 +214,11 @@ function getIsoWeekNumber(weekKey) {
 function sortPlayersStrict(list) {
   list.sort((a, b) => {
     if (b.hofCount !== a.hofCount) return b.hofCount - a.hofCount;
-    if (b.stars.iron !== a.stars.iron) return b.stars.iron - a.stars.iron;
-    if (b.stars.copper !== a.stars.copper) return b.stars.copper - a.stars.copper;
-    if (b.stars.silver !== a.stars.silver) return b.stars.silver - a.stars.silver;
-    if (b.stars.gold !== a.stars.gold) return b.stars.gold - a.stars.gold;
     if (b.stars.rhodium !== a.stars.rhodium) return b.stars.rhodium - a.stars.rhodium;
+    if (b.stars.gold !== a.stars.gold) return b.stars.gold - a.stars.gold;
+    if (b.stars.silver !== a.stars.silver) return b.stars.silver - a.stars.silver;
+    if (b.stars.copper !== a.stars.copper) return b.stars.copper - a.stars.copper;
+    if (b.stars.iron !== a.stars.iron) return b.stars.iron - a.stars.iron;
     if (b.clicks !== a.clicks) return b.clicks - a.clicks;
     return a.name.localeCompare(b.name);
   });
@@ -1108,8 +1112,18 @@ async function registerClick(payload) {
 
     // 8. Update local personal progression (0 Firebase bytes!)
     const prog = loadPersonalProgress();
+    const prevClicksTotal = Math.max(
+      prog.clicks || 0,
+      cache.leaderboardRaw &&
+        cache.leaderboardRaw.currentUserStats &&
+        cache.leaderboardRaw.currentUserStats.userId === userId
+        ? cache.leaderboardRaw.currentUserStats.clicks || 0
+        : 0
+    );
     prog.weekKey = currentWeekKey;
-    prog.clicks = (prog.clicks || 0) + 1;
+    prog.clicks = prevClicksTotal + 1;
+    const justQualifiedLeaderboard =
+      prevClicksTotal < LEADERBOARD_MIN_CLICKS && prog.clicks >= LEADERBOARD_MIN_CLICKS;
     if (hofDelta !== 0) {
       prog.hofCount = Math.max(0, (prog.hofCount || 0) + hofDelta);
     }
@@ -1205,93 +1219,126 @@ async function registerClick(payload) {
     // Patch in-memory leaderboard cache immediately so "Your Clicks", "Your Hits" & "Hall of Fame" update on every click at 0 extra Firebase reads
     if (cache.leaderboardRaw) {
       const lb = cache.leaderboardRaw;
-      const list = Array.isArray(lb.topPlayers) ? lb.topPlayers : [];
-      let target = list.find((p) => p.userId === userId);
-      if (!target && lb.currentUserOutsideTop && lb.currentUserOutsideTop.userId === userId) {
-        target = lb.currentUserOutsideTop;
+      if (hofDelta !== 0) {
+        lb.allPlayersHofSum = Math.max(0, (lb.allPlayersHofSum || 0) + hofDelta);
       }
-      if (target) {
-        target.name = verifiedUserName;
-        target.clicks = Math.max((target.clicks || 0) + 1, prog.clicks || 0);
-        if (hofDelta !== 0) {
-          target.hofCount = Math.max(0, (target.hofCount || 0) + hofDelta);
-        }
-      } else {
-        target = {
+
+      const nextAllTimeClicks = Math.max(1, prog.clicks || 1);
+      const isQualifiedNow = nextAllTimeClicks >= LEADERBOARD_MIN_CLICKS;
+
+      if (!isQualifiedNow) {
+        // Not yet qualified (< 42 total clicks): update private currentUserStats only, keep out of public table
+        const prevHits =
+          lb.currentUserStats && lb.currentUserStats.userId === userId
+            ? lb.currentUserStats.hofCount || 0
+            : prog.hofCount || 0;
+        const nextHits = Math.max(0, prevHits + hofDelta);
+        lb.currentUserStats = {
           userId,
           name: verifiedUserName,
-          clicks: Math.max(1, prog.clicks || 1),
-          hofCount: Math.max(0, hofDelta > 0 ? hofDelta : prog.hofCount || 0),
+          clicks: nextAllTimeClicks,
+          hofCount: nextHits,
           stars: { ...prog.stars },
           signatureHit: prog.signatureHit ? { ...prog.signatureHit } : null,
-          rank: list.length + 1,
+          rank: null,
+          qualified: false,
         };
-        list.push(target);
-      }
-
-      sortPlayersStrict(list);
-      const idx = list.findIndex((p) => p.userId === userId);
-      if (idx !== -1) {
-        lb.currentUserStats = list[idx];
-        lb.currentUserOutsideTop = null;
-        lb.nextRival = idx > 0 ? list[idx - 1] : null;
-      } else if (lb.currentUserOutsideTop && lb.currentUserOutsideTop.userId === userId) {
-        lb.currentUserStats = lb.currentUserOutsideTop;
-      }
-      lb.totalPlayers = list.length + (lb.currentUserOutsideTop ? 1 : 0);
-
-      // Also patch weekly view in memory immediately
-      if (lb.weekly && lb.weekly.weekKey === currentWeekKey) {
-        const wlb = lb.weekly;
-        const wList = Array.isArray(wlb.topPlayers) ? wlb.topPlayers : [];
-        let wTarget = wList.find((p) => p.userId === userId);
-        if (!wTarget && wlb.currentUserOutsideTop && wlb.currentUserOutsideTop.userId === userId) {
-          wTarget = wlb.currentUserOutsideTop;
+        if (lb.weekly) {
+          lb.weekly.currentUserStats = null;
         }
-        if (wTarget) {
-          wTarget.name = verifiedUserName;
-          wTarget.clicks = (wTarget.clicks || 0) + 1;
+      } else {
+        const list = Array.isArray(lb.topPlayers) ? lb.topPlayers : [];
+        let target = list.find((p) => p.userId === userId);
+        if (!target && lb.currentUserOutsideTop && lb.currentUserOutsideTop.userId === userId) {
+          target = lb.currentUserOutsideTop;
+        }
+        if (target) {
+          target.name = verifiedUserName;
+          target.clicks = Math.max((target.clicks || 0) + 1, nextAllTimeClicks);
+          target.qualified = true;
           if (hofDelta !== 0) {
-            wTarget.hofCount = Math.max(0, (wTarget.hofCount || 0) + hofDelta);
+            target.hofCount = Math.max(0, (target.hofCount || 0) + hofDelta);
           }
         } else {
-          wTarget = {
+          target = {
             userId,
             name: verifiedUserName,
-            clicks: sameWeekTracked
-              ? 1
-              : currentWeekKey === LAUNCH_WEEK_KEY
-                ? Math.max(1, prog.clicks || 1)
-                : 1,
-            hofCount: sameWeekTracked
-              ? Math.max(0, hofDelta)
-              : currentWeekKey === LAUNCH_WEEK_KEY
-                ? Math.max(0, prog.hofCount || 0)
-                : Math.max(0, hofDelta),
-            stars:
-              !sameWeekTracked && currentWeekKey === LAUNCH_WEEK_KEY
-                ? { ...prog.stars }
-                : createEmptyStars(),
+            clicks: nextAllTimeClicks,
+            hofCount: Math.max(0, prog.hofCount || 0),
+            stars: { ...prog.stars },
             signatureHit: prog.signatureHit ? { ...prog.signatureHit } : null,
-            rank: wList.length + 1,
+            rank: list.length + 1,
+            qualified: true,
           };
-          wList.push(wTarget);
+          list.push(target);
         }
-        sortPlayersStrict(wList);
-        const wIdx = wList.findIndex((p) => p.userId === userId);
-        if (wIdx !== -1) {
-          wlb.currentUserStats = wList[wIdx];
-          wlb.currentUserOutsideTop = null;
-          wlb.nextRival = wIdx > 0 ? wList[wIdx - 1] : null;
-        } else if (wlb.currentUserOutsideTop && wlb.currentUserOutsideTop.userId === userId) {
-          wlb.currentUserStats = wlb.currentUserOutsideTop;
+
+        sortPlayersStrict(list);
+        const idx = list.findIndex((p) => p.userId === userId);
+        if (idx !== -1) {
+          lb.currentUserStats = list[idx];
+          lb.currentUserOutsideTop = null;
+          lb.nextRival = idx > 0 ? list[idx - 1] : null;
+        } else if (lb.currentUserOutsideTop && lb.currentUserOutsideTop.userId === userId) {
+          lb.currentUserStats = lb.currentUserOutsideTop;
         }
-        wlb.totalPlayers = wList.length + (wlb.currentUserOutsideTop ? 1 : 0);
+        lb.totalPlayers = list.length + (lb.currentUserOutsideTop ? 1 : 0);
+
+        // Also patch weekly view in memory immediately (qualified players only)
+        if (lb.weekly && lb.weekly.weekKey === currentWeekKey) {
+          const wlb = lb.weekly;
+          const wList = Array.isArray(wlb.topPlayers) ? wlb.topPlayers : [];
+          let wTarget = wList.find((p) => p.userId === userId);
+          if (!wTarget && wlb.currentUserOutsideTop && wlb.currentUserOutsideTop.userId === userId) {
+            wTarget = wlb.currentUserOutsideTop;
+          }
+          if (wTarget) {
+            wTarget.name = verifiedUserName;
+            wTarget.clicks = (wTarget.clicks || 0) + 1;
+            wTarget.qualified = true;
+            if (hofDelta !== 0) {
+              wTarget.hofCount = Math.max(0, (wTarget.hofCount || 0) + hofDelta);
+            }
+          } else {
+            wTarget = {
+              userId,
+              name: verifiedUserName,
+              clicks:
+                currentWeekKey === LAUNCH_WEEK_KEY
+                  ? nextAllTimeClicks
+                  : sameWeekTracked
+                    ? nextAllTimeClicks
+                    : 1,
+              hofCount:
+                currentWeekKey === LAUNCH_WEEK_KEY
+                  ? Math.max(0, prog.hofCount || 0)
+                  : Math.max(0, hofDelta),
+              stars:
+                currentWeekKey === LAUNCH_WEEK_KEY
+                  ? { ...prog.stars }
+                  : createEmptyStars(),
+              signatureHit: prog.signatureHit ? { ...prog.signatureHit } : null,
+              rank: wList.length + 1,
+              qualified: true,
+            };
+            wList.push(wTarget);
+          }
+          sortPlayersStrict(wList);
+          const wIdx = wList.findIndex((p) => p.userId === userId);
+          if (wIdx !== -1) {
+            wlb.currentUserStats = wList[wIdx];
+            wlb.currentUserOutsideTop = null;
+            wlb.nextRival = wIdx > 0 ? wList[wIdx - 1] : null;
+          } else if (wlb.currentUserOutsideTop && wlb.currentUserOutsideTop.userId === userId) {
+            wlb.currentUserStats = wlb.currentUserOutsideTop;
+          }
+          wlb.totalPlayers = wList.length + (wlb.currentUserOutsideTop ? 1 : 0);
+        }
       }
     }
 
-    // Refresh caches immediately ONLY if the player hit a Hall of Fame milestone
-    if (hofEntry || batonOverwrote99) {
+    // Refresh caches immediately if the player hit a Hall of Fame milestone or just qualified at 42 clicks
+    if (hofEntry || batonOverwrote99 || justQualifiedLeaderboard) {
       invalidateListCaches();
     }
 
@@ -1314,6 +1361,7 @@ async function registerClick(payload) {
       assistFor,
       luckyHitEnding,
       unlockedEventBadge,
+      justQualifiedLeaderboard,
       state: {
         count: nextNumber,
         totalHoFCount: cache.hofEntries.length + (hofEntry ? 1 : 0),
@@ -1502,32 +1550,54 @@ async function getLeaderboard(options) {
       }
     }
 
-    // 1. All-Time Leaderboard (strict ZeroToN ranking)
-    sortPlayersStrict(list);
+    // Track total Hall of Fame hits across ALL players (even < 42 clicks) for accurate RUHMESHALLE count
+    const allCandidates = extraCurrentUser ? list.concat([extraCurrentUser]) : list;
+    const allPlayersHofSum = allCandidates.reduce((acc, p) => acc + (Number(p.hofCount) || 0), 0);
+    const totalFetchedPlayers = allCandidates.length;
+
+    // 1. All-Time Leaderboard: strictly players with >= 42 total clicks (one-time qualification)
+    const qualifiedAllTime = list
+      .filter((p) => p.clicks >= LEADERBOARD_MIN_CLICKS)
+      .map((p) => ({ ...p, qualified: true }));
+    sortPlayersStrict(qualifiedAllTime);
 
     let currentUserEntry = null;
     let nextRival = null;
     let currentUserOutsideTop = null;
 
     if (currentUserId) {
-      const idx = list.findIndex((p) => p.userId === currentUserId);
-      if (idx !== -1) {
-        currentUserEntry = list[idx];
-        if (idx > 0) nextRival = list[idx - 1];
-      } else if (extraCurrentUser) {
-        extraCurrentUser.rank = list.length + 1;
-        currentUserEntry = extraCurrentUser;
-        currentUserOutsideTop = extraCurrentUser;
-        if (list.length > 0) nextRival = list[list.length - 1];
+      const qIdx = qualifiedAllTime.findIndex((p) => p.userId === currentUserId);
+      if (qIdx !== -1) {
+        currentUserEntry = qualifiedAllTime[qIdx];
+        if (qIdx > 0) nextRival = qualifiedAllTime[qIdx - 1];
+      } else {
+        // Check if current user exists in raw snapshot (either outside Top 50 OR < 42 clicks)
+        const rawOwn =
+          extraCurrentUser || list.find((p) => p.userId === currentUserId) || null;
+        if (rawOwn) {
+          if (rawOwn.clicks >= LEADERBOARD_MIN_CLICKS) {
+            const outside = { ...rawOwn, rank: qualifiedAllTime.length + 1, qualified: true };
+            currentUserEntry = outside;
+            currentUserOutsideTop = outside;
+            if (qualifiedAllTime.length > 0) {
+              nextRival = qualifiedAllTime[qualifiedAllTime.length - 1];
+            }
+          } else {
+            // Below 42 clicks: return stats for Hero / progress bar, but NOT on the public Leaderboard
+            currentUserEntry = { ...rawOwn, rank: null, qualified: false };
+          }
+        }
       }
     }
 
-    // 2. Weekly Leaderboard (derived from same snapshot — 0 extra Firebase reads!)
+    // 2. Weekly Leaderboard: qualified players (>= 42 all-time clicks) with activity in the current week
     const weeklyPool = [];
-    const allCandidates = extraCurrentUser ? list.concat([extraCurrentUser]) : list;
     for (let i = 0; i < allCandidates.length; i++) {
       const p = allCandidates[i];
-      if (p.weeklyClicks > 0 || p.weeklyHofCount > 0 || hasAnyStar(p.weeklyStars)) {
+      if (
+        p.clicks >= LEADERBOARD_MIN_CLICKS &&
+        (p.weeklyClicks > 0 || p.weeklyHofCount > 0 || hasAnyStar(p.weeklyStars))
+      ) {
         weeklyPool.push({
           userId: p.userId,
           name: p.name,
@@ -1536,6 +1606,7 @@ async function getLeaderboard(options) {
           stars: { ...p.weeklyStars },
           signatureHit: p.signatureHit ? { ...p.signatureHit } : null,
           rank: 0,
+          qualified: true,
         });
       }
     }
@@ -1572,8 +1643,10 @@ async function getLeaderboard(options) {
 
     cache.leaderboardRaw = {
       weekKey: currentWeekKey,
-      topPlayers: list,
-      totalPlayers: list.length + (currentUserOutsideTop ? 1 : 0),
+      topPlayers: qualifiedAllTime,
+      totalPlayers: qualifiedAllTime.length + (currentUserOutsideTop ? 1 : 0),
+      totalFetchedPlayers,
+      allPlayersHofSum,
       currentUserStats: currentUserEntry,
       nextRival,
       currentUserOutsideTop,
@@ -2000,6 +2073,7 @@ export const Storage = {
   STANDARD_COOLDOWN_MS,
   CELEBRATION_COOLDOWN_MS,
   STAR_TIERS,
+  STAR_TIERS_NOBLE,
   STAR_DURATION_MS,
   CYCLE_DURATION_MS,
   BASE_THEMES,
@@ -2009,6 +2083,7 @@ export const Storage = {
   CACHE_TTL_MS,
   HOF_PAGE_SIZE,
   LEADERBOARD_LIMIT,
+  LEADERBOARD_MIN_CLICKS,
   createEmptyStars,
   getOrCreateLocalUser,
   ensureOwnUsernameReserved,
