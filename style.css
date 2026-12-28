@@ -11,10 +11,11 @@
   --bg-elevated: #111b2e;
   --bg-input: #070c16;
 
-  /* Precision grid & technical borders */
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-medium: rgba(148, 163, 184, 0.24);
-  --border-accent: rgba(0, 229, 255, 0.4);
+  /* Precision grid & technical borders (clear visual separation on dark backgrounds) */
+  --border-subtle: rgba(148, 163, 184, 0.28);
+  --border-medium: rgba(148, 163, 184, 0.42);
+  --border-panel: rgba(148, 163, 184, 0.34);
+  --border-accent: rgba(0, 229, 255, 0.55);
   --grid-line: rgba(56, 189, 248, 0.04);
 
   /* Typography */
@@ -164,9 +165,10 @@ html[data-theme='light'] {
   --bg-elevated: #f8fafc;
   --bg-input: #f8fafc;
 
-  --border-subtle: rgba(15, 23, 42, 0.12);
-  --border-medium: rgba(15, 23, 42, 0.22);
-  --border-accent: rgba(2, 132, 199, 0.45);
+  --border-subtle: rgba(15, 23, 42, 0.18);
+  --border-medium: rgba(15, 23, 42, 0.3);
+  --border-panel: rgba(15, 23, 42, 0.22);
+  --border-accent: rgba(2, 132, 199, 0.52);
   --grid-line: rgba(2, 132, 199, 0.06);
 
   --text-primary: #0f172a;
@@ -385,8 +387,11 @@ body {
   gap: 16px;
   padding: 12px 16px;
   background: var(--panel-glass);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-panel);
   border-radius: var(--radius-lg);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -760,12 +765,13 @@ body {
 .chronos-bezel {
   position: relative;
   background: var(--bezel-bg);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid rgba(var(--cyan-rgb), 0.32);
   border-radius: var(--radius-lg);
   padding: 26px 28px 30px;
   box-shadow:
     0 20px 50px var(--shadow-strong),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    0 0 24px rgba(var(--cyan-rgb), 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
   overflow: hidden;
 }
 
@@ -1769,8 +1775,11 @@ html[data-theme='light'] .event-pill {
 
 .tabs-section {
   background: var(--panel-glass);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-panel);
   border-radius: var(--radius-lg);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
   overflow: hidden;
   backdrop-filter: blur(10px);
 }
@@ -3102,8 +3111,11 @@ html[data-theme='light'] .era-badge {
   text-decoration: none;
   color: inherit;
   background: var(--panel-glass);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-panel);
   border-radius: var(--radius-lg);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(10px);
   transition: border-color 0.2s ease, transform 0.18s ease, box-shadow 0.2s ease;
 }

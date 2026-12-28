@@ -4,7 +4,7 @@
  * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
  */
 
-import { Storage } from './storage.js';
+import { Storage } from './storage.js?v=2';
 
 const global = window;
 const { I18n, Rules, Extras } = global.ZeroToN;
@@ -2312,13 +2312,24 @@ const appState = {
       return;
     }
     const updated = await Storage.updatePlayerName(appState.localUser.userId, trimmed);
-    appState.localUser.name = updated.name;
-    dom.playerNameInput.value = updated.name;
+    if (updated.taken) {
+      dom.playerNameInput.value = appState.localUser.name;
+      showInfoToast(
+        I18n.t('header.nameTakenTitle'),
+        I18n.t('header.nameTakenBody').replace('{name}', updated.attemptedName || trimmed),
+        true
+      );
+      return;
+    }
 
     if (updated.errorType) {
+      dom.playerNameInput.value = appState.localUser.name;
       handleFirebaseError(updated.errorType);
       return;
     }
+
+    appState.localUser.name = updated.name;
+    dom.playerNameInput.value = updated.name;
 
     dom.nameSavedIndicator.textContent = I18n.t('header.nameSaved');
     dom.nameSavedIndicator.classList.add('visible');
@@ -2645,9 +2656,22 @@ const appState = {
     appState.fxEnabled = Storage.getFxEnabled();
     applyTheme(Storage.getSavedTheme());
 
-    // 2. Local anonymous user profile
+    // 2. Local anonymous user profile (+ strict unique name check against /usernames)
     appState.localUser = Storage.getOrCreateLocalUser();
     dom.playerNameInput.value = appState.localUser.name;
+    Storage.ensureOwnUsernameReserved(appState.localUser.userId, appState.localUser.name).then(
+      (res) => {
+        if (res && res.conflict) {
+          appState.localUser.name = res.name;
+          dom.playerNameInput.value = res.name;
+          showInfoToast(
+            I18n.t('header.nameTakenTitle'),
+            I18n.t('header.nameTakenBody').replace('{name}', res.takenName || ''),
+            true
+          );
+        }
+      }
+    );
 
     // 3. Apply translations & static rule overview
     applyStaticTranslations();

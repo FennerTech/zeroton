@@ -59,6 +59,7 @@ const KEYS = {
   CONSENT: 'zeroton_consent_timestamp_v1',
   CONSENT_PREFS: 'zeroton_consent_v2',
   NAME_HINT: 'zeroton_name_hint_seen_v1',
+  NAME_RESERVED: 'zeroton_name_reserved_v1',
   ACTIVITY_CYCLE: 'zeroton_activity_cycle_v1',
 };
 
@@ -119,6 +120,7 @@ const cache = {
   erasFetchedAt: 0,
   liveClickEvents: [], // In-memory timestamps of global counter increments in last 60s
   isStandby: false,
+  verifiedNameSessionKey: null,
 };
 
 function getRulesEngine() {
@@ -143,12 +145,17 @@ function generateUserId() {
 }
 
 function sanitizeName(rawName, fallback) {
-  // Enforce max 20 characters to match Firebase Security Rules
+  // Enforce max 20 chars and strip Firebase forbidden key chars (. # $ [ ] /) so name.toLowerCase() is always a valid RTDB key
   const cleaned = String(rawName || '')
+    .replace(/[.#$\[\]\/]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 20);
-  return cleaned || (fallback ? String(fallback).slice(0, 20) : 'Player');
+  return cleaned || (fallback ? String(fallback).replace(/[.#$\[\]\/]/g, '').slice(0, 20) : 'Player');
+}
+
+function normalizeUsernameKey(name) {
+  return sanitizeName(name, '').toLowerCase();
 }
 
 function createEmptyStars() {
@@ -668,25 +675,138 @@ async function getPlayerCooldown() {
   return getLocalCooldown();
 }
 
+/**
+ * Ensures the local user's username is uniquely reserved in /usernames/{key}.
+ * If another player already owns this name (e.g. stale localStorage on a 2nd device),
+ * automatically falls back to a unique Zero-XXXX name and reports { conflict: true }.
+ */
+async function ensureOwnUsernameReserved(userId, currentName) {
+  const localUser = getOrCreateLocalUser();
+  const uid = userId || localUser.userId;
+  const safeName = sanitizeName(currentName || localUser.name, 'Zero-' + uid.slice(-4).toUpperCase());
+  const key = normalizeUsernameKey(safeName);
+  if (!key || !uid) return { name: safeName, conflict: false };
+
+  const sessionToken = uid + ':' + key;
+  if (cache.verifiedNameSessionKey === sessionToken) {
+    return { name: safeName, conflict: false };
+  }
+
+  try {
+    exitStandby();
+    const nameRef = ref(db, 'usernames/' + key);
+    const snap = await get(nameRef);
+
+    if (snap.exists() && snap.val() !== uid) {
+      // Name is already owned by another account -> switch this device to its unique default name
+      const fallbackName = 'Zero-' + uid.slice(-4).toUpperCase();
+      const fallbackKey = normalizeUsernameKey(fallbackName);
+      localUser.name = fallbackName;
+      localStorage.setItem(KEYS.USER, JSON.stringify(localUser));
+      try {
+        await runTransaction(ref(db, 'usernames/' + fallbackKey), (cur) => {
+          if (cur && cur !== uid) return;
+          return uid;
+        });
+        localStorage.setItem(KEYS.NAME_RESERVED, uid + ':' + fallbackKey);
+        cache.verifiedNameSessionKey = uid + ':' + fallbackKey;
+      } catch (_e) {
+        // non-fatal
+      }
+      return { name: fallbackName, conflict: true, takenName: safeName };
+    }
+
+    if (!snap.exists()) {
+      const tx = await runTransaction(nameRef, (currentOwner) => {
+        if (currentOwner && currentOwner !== uid) return;
+        return uid;
+      });
+      if (!tx.committed) {
+        const fallbackName = 'Zero-' + uid.slice(-4).toUpperCase();
+        localUser.name = fallbackName;
+        localStorage.setItem(KEYS.USER, JSON.stringify(localUser));
+        return { name: fallbackName, conflict: true, takenName: safeName };
+      }
+    }
+
+    localStorage.setItem(KEYS.NAME_RESERVED, sessionToken);
+    cache.verifiedNameSessionKey = sessionToken;
+    return { name: safeName, conflict: false };
+  } catch (_err) {
+    return { name: safeName, conflict: false };
+  }
+}
+
 async function updatePlayerName(userId, newName) {
   const localUser = getOrCreateLocalUser();
   const uid = userId || localUser.userId;
+  const oldName = localUser.name;
   const safeName = sanitizeName(newName, 'Zero-' + String(uid).slice(-4).toUpperCase());
+  const newKey = normalizeUsernameKey(safeName);
+  const oldKey = normalizeUsernameKey(oldName);
 
-  if (localUser.userId === uid) {
-    localUser.name = safeName;
-    localStorage.setItem(KEYS.USER, JSON.stringify(localUser));
+  if (!newKey) {
+    return { userId: uid, name: oldName, reason: 'invalid' };
   }
 
-  // Only write to Firebase on blur/Enter (never on keystroke)
+  // 1. Fresh server check + atomic claim in /usernames/{normalizedKey}
   try {
     exitStandby();
+    const targetRef = ref(db, 'usernames/' + newKey);
+    const existingSnap = await get(targetRef);
+    if (existingSnap.exists() && existingSnap.val() !== uid) {
+      return {
+        userId: uid,
+        name: oldName,
+        taken: true,
+        attemptedName: safeName,
+      };
+    }
+
+    const tx = await runTransaction(targetRef, (currentOwner) => {
+      if (currentOwner && currentOwner !== uid) {
+        return; // Abort: already taken by another player
+      }
+      return uid;
+    });
+
+    if (!tx.committed) {
+      return {
+        userId: uid,
+        name: oldName,
+        taken: true,
+        attemptedName: safeName,
+      };
+    }
+
+    // 2. Write display name to /players/{uid} (validated server-side against /usernames)
     await update(ref(db, 'players/' + uid), { nm: safeName });
+
+    // 3. Release old username key if it belonged to this user and changed
+    if (oldKey && oldKey !== newKey) {
+      try {
+        const oldRef = ref(db, 'usernames/' + oldKey);
+        const oldSnap = await get(oldRef);
+        if (oldSnap.exists() && oldSnap.val() === uid) {
+          await remove(oldRef);
+        }
+      } catch (_err) {
+        // Non-fatal cleanup
+      }
+    }
+
+    if (localUser.userId === uid) {
+      localUser.name = safeName;
+      localStorage.setItem(KEYS.USER, JSON.stringify(localUser));
+      localStorage.setItem(KEYS.NAME_RESERVED, uid + ':' + newKey);
+      cache.verifiedNameSessionKey = uid + ':' + newKey;
+    }
+
     invalidateListCaches();
   } catch (err) {
     return {
       userId: uid,
-      name: safeName,
+      name: oldName,
       errorType: classifyFirebaseError(err),
     };
   }
@@ -716,6 +836,10 @@ async function registerClick(payload) {
   }
 
   exitStandby();
+
+  // Guarantee this user's name is uniquely reserved before writing to /players or /hallOfFame
+  const nameCheck = await ensureOwnUsernameReserved(userId, userName);
+  const verifiedUserName = nameCheck.name;
 
   // Pre-generate push key locally (0 network) so 99-entries store their exact key atomically in /state
   const hofListRef = ref(db, 'hallOfFame');
@@ -846,7 +970,7 @@ async function registerClick(payload) {
       const cloudRecord = {
         n: nextNumber,
         u: userId,
-        nm: userName,
+        nm: verifiedUserName,
         r: evaluation.ruleIds.slice(),
         rar: evaluation.rarity,
         t: now,
@@ -857,7 +981,7 @@ async function registerClick(payload) {
         id: preHofKey,
         number: nextNumber,
         userId,
-        userName,
+        userName: verifiedUserName,
         ruleIds: evaluation.ruleIds.slice(),
         rarity: evaluation.rarity,
         isCombo: evaluation.isCombo,
@@ -869,7 +993,7 @@ async function registerClick(payload) {
 
     // 5. Atomic player counter update (NO prior download!)
     const playerPatch = {
-      nm: userName,
+      nm: verifiedUserName,
       c: increment(1),
     };
     if (hofDelta !== 0) {
@@ -886,7 +1010,7 @@ async function registerClick(payload) {
           n: nextNumber,
           t: now,
           u: userId,
-          nm: userName,
+          nm: verifiedUserName,
         });
         cache.erasFetchedAt = 0;
       } catch (_err) {
@@ -1610,6 +1734,7 @@ export const Storage = {
   LEADERBOARD_LIMIT,
   createEmptyStars,
   getOrCreateLocalUser,
+  ensureOwnUsernameReserved,
   updatePlayerName,
   getSavedLanguage,
   saveLanguage,
