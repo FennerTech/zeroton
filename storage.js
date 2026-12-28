@@ -120,6 +120,7 @@ const cache = {
   erasFetchedAt: 0,
   liveClickEvents: [], // In-memory timestamps of global counter increments in last 60s
   isStandby: false,
+  suppressNextTempoDelta: false,
   verifiedNameSessionKey: null,
 };
 
@@ -229,6 +230,10 @@ function enterStandby() {
 function exitStandby() {
   if (!cache.isStandby) return;
   cache.isStandby = false;
+  cache.suppressNextTempoDelta = true;
+  // Prune stale tempo events accumulated before standby
+  const cutoff = Date.now() - 60000;
+  cache.liveClickEvents = cache.liveClickEvents.filter((ts) => ts >= cutoff);
   try {
     goOnline(db);
   } catch (_err) {
@@ -638,7 +643,13 @@ function subscribeCounter(onCountUpdate, onError) {
     (snapshot) => {
       const val = snapshot.exists() ? Number(snapshot.val()) || 0 : 0;
       if (cache.counterLoaded && val > cache.counter) {
-        recordLiveCounterDelta(val - cache.counter);
+        if (cache.suppressNextTempoDelta) {
+          cache.suppressNextTempoDelta = false;
+        } else {
+          recordLiveCounterDelta(val - cache.counter);
+        }
+      } else if (cache.suppressNextTempoDelta) {
+        cache.suppressNextTempoDelta = false;
       }
       cache.counter = val;
       cache.counterLoaded = true;
@@ -657,8 +668,9 @@ function subscribeCounter(onCountUpdate, onError) {
   );
 }
 
-async function getCounterState() {
-  if (!cache.counterLoaded) {
+async function getCounterState(options) {
+  const force = Boolean(options && options.force);
+  if (force || !cache.counterLoaded) {
     exitStandby();
     const snap = await get(ref(db, 'state/c'));
     cache.counter = snap.exists() ? Number(snap.val()) || 0 : 0;
@@ -1117,6 +1129,57 @@ async function registerClick(payload) {
     }
 
     savePersonalProgress(prog);
+
+    // Patch in-memory leaderboard cache immediately so "Your Clicks", "Your Hits" & "Hall of Fame" update on every click at 0 extra Firebase reads
+    if (cache.leaderboardRaw) {
+      const lb = cache.leaderboardRaw;
+      const list = Array.isArray(lb.topPlayers) ? lb.topPlayers : [];
+      let target = list.find((p) => p.userId === userId);
+      if (!target && lb.currentUserOutsideTop && lb.currentUserOutsideTop.userId === userId) {
+        target = lb.currentUserOutsideTop;
+      }
+      if (target) {
+        target.name = verifiedUserName;
+        target.clicks = Math.max((target.clicks || 0) + 1, prog.clicks || 0);
+        if (hofDelta !== 0) {
+          target.hofCount = Math.max(0, (target.hofCount || 0) + hofDelta);
+        }
+      } else {
+        target = {
+          userId,
+          name: verifiedUserName,
+          clicks: Math.max(1, prog.clicks || 1),
+          hofCount: Math.max(0, hofDelta > 0 ? hofDelta : prog.hofCount || 0),
+          stars: { ...prog.stars },
+          signatureHit: prog.signatureHit ? { ...prog.signatureHit } : null,
+          rank: list.length + 1,
+        };
+        list.push(target);
+      }
+
+      list.sort((a, b) => {
+        if (b.hofCount !== a.hofCount) return b.hofCount - a.hofCount;
+        if (b.stars.iron !== a.stars.iron) return b.stars.iron - a.stars.iron;
+        if (b.stars.copper !== a.stars.copper) return b.stars.copper - a.stars.copper;
+        if (b.stars.silver !== a.stars.silver) return b.stars.silver - a.stars.silver;
+        if (b.stars.gold !== a.stars.gold) return b.stars.gold - a.stars.gold;
+        if (b.stars.rhodium !== a.stars.rhodium) return b.stars.rhodium - a.stars.rhodium;
+        if (b.clicks !== a.clicks) return b.clicks - a.clicks;
+        return a.name.localeCompare(b.name);
+      });
+      for (let i = 0; i < list.length; i++) {
+        list[i].rank = i + 1;
+      }
+      const idx = list.findIndex((p) => p.userId === userId);
+      if (idx !== -1) {
+        lb.currentUserStats = list[idx];
+        lb.currentUserOutsideTop = null;
+        lb.nextRival = idx > 0 ? list[idx - 1] : null;
+      } else if (lb.currentUserOutsideTop && lb.currentUserOutsideTop.userId === userId) {
+        lb.currentUserStats = lb.currentUserOutsideTop;
+      }
+      lb.totalPlayers = list.length + (lb.currentUserOutsideTop ? 1 : 0);
+    }
 
     // Refresh caches immediately ONLY if the player hit a Hall of Fame milestone
     if (hofEntry || batonOverwrote99) {

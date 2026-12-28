@@ -4,7 +4,7 @@
  * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
  */
 
-import { Storage } from './storage.js?v=3';
+import { Storage } from './storage.js?v=6';
 
 const global = window;
 const { I18n, Rules, Extras } = global.ZeroToN;
@@ -22,7 +22,7 @@ const appState = {
   localUser: null,
   activeTab: 'hof',
   hofRarityFilter: 'all',
-  counterState: { count: 0, totalHoFCount: 0, liveKpm: 0 },
+  counterState: { count: 0, totalHoFCount: 0, totalHoFHasMore: false, liveKpm: 0 },
   hofEntries: [],
   hofTotalLoaded: 0,
   hofHasMore: false,
@@ -53,6 +53,7 @@ const appState = {
   lastCyclePersistAt: 0,
   activityIntervalId: null,
   idleTimerId: null,
+  lastForegroundRefreshAt: 0,
   counterUnsubscribe: null,
   soundEnabled: true,
   fxEnabled: true,
@@ -208,19 +209,20 @@ const appState = {
   // ---------------------------------------------------------------------------
 
   function updateDocumentTitle(now) {
-    const countVal = appState.counterState ? appState.counterState.count : 0;
-    const formatted = I18n.formatNumber(countVal);
     const ts = now || Date.now();
     const cycle = appState.activityCycle;
     const hasLiveStar = Boolean(cycle && cycle.activeStar && ts < cycle.activeStar.expiresAt);
+    const isForegroundActive =
+      document.visibilityState === 'visible' && !Storage.isStandby();
 
-    if (hasLiveStar) {
-      document.title = '★ ' + formatted + ' · ZeroToN';
-    } else if (Storage.isStandby()) {
-      document.title = '⏸ ' + formatted + ' · ZeroToN';
-    } else {
-      document.title = formatted + ' · ZeroToN';
+    if (!isForegroundActive) {
+      document.title = hasLiveStar ? '★ ZeroToN' : 'ZeroToN';
+      return;
     }
+
+    const countVal = appState.counterState ? appState.counterState.count : 0;
+    const formatted = I18n.formatNumber(countVal);
+    document.title = (hasLiveStar ? '★ ' : '') + formatted + ' · ZeroToN';
   }
 
   function applyStaticTranslations() {
@@ -294,15 +296,24 @@ const appState = {
     dom.globalCounter.textContent = I18n.formatNumber(state.count);
     renderWordsWithSoftBreaks(dom.counterWords, I18n.numberToWords(state.count));
     updateDocumentTitle();
-    dom.statTotalHof.textContent = I18n.formatNumber(state.totalHoFCount);
-    dom.tabCountHof.textContent = I18n.formatNumber(state.totalHoFCount);
+    const hofCountText =
+      I18n.formatNumber(state.totalHoFCount) + (state.totalHoFHasMore ? '+' : '');
+    dom.statTotalHof.textContent = hofCountText;
+    dom.tabCountHof.textContent = hofCountText;
     dom.tabCountPlayers.textContent = I18n.formatNumber(appState.leaderboardData.totalPlayers);
 
-    // Current local user's stats (prefer cloud leaderboard stats, fall back to local progress)
+    // Current local user's stats (instant sync on every click via patched cache + local progress)
     const localStats = appState.leaderboardData.currentUserStats;
     const prog = appState.playerProgress;
-    const userClicks = localStats ? localStats.clicks : prog ? prog.clicks : 0;
-    const userHits = localStats ? localStats.hofCount : prog ? prog.hofCount : 0;
+    const userClicks = Math.max(
+      localStats ? localStats.clicks : 0,
+      prog ? prog.clicks : 0
+    );
+    const userHits = localStats
+      ? localStats.hofCount
+      : prog
+        ? prog.hofCount
+        : 0;
     dom.statUserClicks.textContent = I18n.formatNumber(userClicks);
     dom.statUserHits.textContent = I18n.formatNumber(userHits);
 
@@ -2181,7 +2192,8 @@ const appState = {
     }, IDLE_STANDBY_MS);
   }
 
-  function wakeFromStandby() {
+  function wakeFromStandby(options) {
+    const opts = options || {};
     const wasStandby = Storage.isStandby();
     Storage.exitStandby();
     if (dom.standbyBanner) {
@@ -2189,8 +2201,12 @@ const appState = {
     }
     updateDocumentTitle();
     resetIdleStandbyTimer();
-    if (wasStandby) {
-      refreshAllData({ force: false }).catch(() => {});
+    if (wasStandby || opts.forceRefresh) {
+      const now = Date.now();
+      if (now - appState.lastForegroundRefreshAt >= 1500) {
+        appState.lastForegroundRefreshAt = now;
+        refreshAllData({ force: true }).catch(() => {});
+      }
     }
   }
 
@@ -2203,7 +2219,7 @@ const appState = {
     const force = Boolean(opts.force);
     try {
       const [counterState, hofResult, leaderboardData, playerProgress] = await Promise.all([
-        Storage.getCounterState(),
+        Storage.getCounterState({ force }),
         Storage.getHallOfFame({ rarity: appState.hofRarityFilter, force }),
         Storage.getLeaderboard({ currentUserId: appState.localUser.userId, force }),
         Storage.getPlayerProgress(appState.localUser.userId),
@@ -2211,9 +2227,24 @@ const appState = {
 
       const highlights = await Storage.getHighlights();
 
+      // Compute true total Hall of Fame count (never frozen at the 50-item page cap!)
+      const sumPlayerHits =
+        (leaderboardData.topPlayers || []).reduce(
+          (acc, p) => acc + (Number(p.hofCount) || 0),
+          0
+        ) +
+        (leaderboardData.currentUserOutsideTop
+          ? Number(leaderboardData.currentUserOutsideTop.hofCount) || 0
+          : 0);
+      const totalHoFCount = Math.max(hofResult.totalLoaded, sumPlayerHits);
+      const totalHoFHasMore = Boolean(
+        hofResult.hasMore && (leaderboardData.totalPlayers || 0) >= 50
+      );
+
       appState.counterState = {
         ...counterState,
-        totalHoFCount: hofResult.totalLoaded,
+        totalHoFCount,
+        totalHoFHasMore,
       };
       appState.hofEntries = hofResult.entries;
       appState.hofTotalLoaded = hofResult.totalLoaded;
@@ -2467,12 +2498,24 @@ const appState = {
       dom.standbyBanner.addEventListener('click', wakeFromStandby);
     }
 
-    // Automatic Standby on tab hidden / 3-min inactivity
+    // Automatic Standby on tab hidden / 3-min inactivity + immediate live refresh on foreground return
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
         enterStandbyMode(false);
       } else {
-        wakeFromStandby();
+        wakeFromStandby({ forceRefresh: true });
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      if (document.visibilityState === 'visible') {
+        wakeFromStandby({ forceRefresh: true });
+      }
+    });
+
+    window.addEventListener('pageshow', () => {
+      if (document.visibilityState === 'visible') {
+        wakeFromStandby({ forceRefresh: true });
       }
     });
 
@@ -2705,7 +2748,10 @@ const appState = {
           appState.hofTotalLoaded = hofResult.totalLoaded;
           appState.hofHasMore = hofResult.hasMore;
           appState.highlights = await Storage.getHighlights();
-          appState.counterState.totalHoFCount = hofResult.totalLoaded;
+          appState.counterState.totalHoFCount = Math.max(
+            appState.counterState.totalHoFCount || 0,
+            hofResult.totalLoaded
+          );
           renderCounterAndStats();
         } catch (_err) {
           handleFirebaseError(!navigator.onLine ? 'offline' : 'unknown');
