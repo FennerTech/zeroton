@@ -199,8 +199,24 @@ const appState = {
   // Translation & Full UI Refresh
   // ---------------------------------------------------------------------------
 
+  function updateDocumentTitle(now) {
+    const countVal = appState.counterState ? appState.counterState.count : 0;
+    const formatted = I18n.formatNumber(countVal);
+    const ts = now || Date.now();
+    const cycle = appState.activityCycle;
+    const hasLiveStar = Boolean(cycle && cycle.activeStar && ts < cycle.activeStar.expiresAt);
+
+    if (hasLiveStar) {
+      document.title = '★ ' + formatted + ' · ZeroToN';
+    } else if (Storage.isStandby()) {
+      document.title = '⏸ ' + formatted + ' · ZeroToN';
+    } else {
+      document.title = formatted + ' · ZeroToN';
+    }
+  }
+
   function applyStaticTranslations() {
-    document.title = I18n.t('meta.title');
+    updateDocumentTitle();
 
     const elements = document.querySelectorAll('[data-i18n]');
     for (let i = 0; i < elements.length; i++) {
@@ -260,6 +276,7 @@ const appState = {
 
     dom.globalCounter.textContent = I18n.formatNumber(state.count);
     renderWordsWithSoftBreaks(dom.counterWords, I18n.numberToWords(state.count));
+    updateDocumentTitle();
     dom.statTotalHof.textContent = I18n.formatNumber(state.totalHoFCount);
     dom.tabCountHof.textContent = I18n.formatNumber(state.totalHoFCount);
     dom.tabCountPlayers.textContent = I18n.formatNumber(appState.leaderboardData.totalPlayers);
@@ -1708,7 +1725,7 @@ const appState = {
     const star = cycle.activeStar;
     if (!star || now >= star.expiresAt) {
       dom.chronosStarDock.classList.add('hidden');
-      document.title = I18n.t('meta.title');
+      updateDocumentTitle(now);
       return;
     }
 
@@ -1724,7 +1741,7 @@ const appState = {
       STAR_RING_CIRCUMFERENCE * (1 - ratioRemaining)
     );
     dom.chronosStarDock.classList.remove('hidden');
-    document.title = '★ ' + starLabel + ' · ZERO TO N';
+    updateDocumentTitle(now);
   }
 
   function tickActivityEngine() {
@@ -2036,6 +2053,7 @@ const appState = {
     if (showBanner && dom.standbyBanner) {
       dom.standbyBanner.classList.remove('hidden');
     }
+    updateDocumentTitle();
   }
 
   function resetIdleStandbyTimer() {
@@ -2054,6 +2072,7 @@ const appState = {
     if (dom.standbyBanner) {
       dom.standbyBanner.classList.add('hidden');
     }
+    updateDocumentTitle();
     resetIdleStandbyTimer();
     if (wasStandby) {
       refreshAllData({ force: false }).catch(() => {});
