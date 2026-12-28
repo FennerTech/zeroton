@@ -71,7 +71,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
@@ -142,6 +142,18 @@
           <span class="lang-sep" aria-hidden="true">|</span>
           <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
         </div>
+
+        <button
+          type="button"
+          id="help-open-btn"
+          class="help-open-btn"
+          aria-haspopup="dialog"
+          aria-controls="help-modal"
+          title="Spielanleitung &amp; Symbole"
+        >
+          <span class="help-open-icon" aria-hidden="true">?</span>
+          <span class="help-open-text" data-i18n="header.helpBtn">Hilfe</span>
+        </button>
       </div>
     </header>
 
@@ -573,10 +585,40 @@
     </div>
   </div>
 
-  <!-- SUBTLE BATON / SYSTEM NOTICE TOAST -->
+  <!-- SUBTLE BATON / SYSTEM NOTICE TOAST (Bottom, dismissible) -->
   <div id="info-toast" class="info-toast hidden" role="status" aria-live="polite">
-    <strong id="info-toast-title" class="info-toast-title"></strong>
+    <div class="info-toast-head">
+      <strong id="info-toast-title" class="info-toast-title"></strong>
+      <button type="button" id="info-toast-close" class="celebration-close info-toast-close" aria-label="Schließen">×</button>
+    </div>
     <span id="info-toast-body" class="info-toast-body"></span>
+  </div>
+
+  <!-- GAME GUIDE / HELP MODAL (Scrollable, Bilingual DE / EN) -->
+  <div id="help-modal" class="rule-modal-backdrop help-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div class="rule-modal help-modal">
+      <div class="help-modal-head">
+        <div class="help-modal-title-group">
+          <span class="rule-modal-kicker" data-i18n="helpModal.kicker">SPIELANLEITUNG &amp; LEGENDE</span>
+          <h2 id="help-modal-title" class="help-modal-title" data-i18n="helpModal.title">So funktioniert ZeroToN</h2>
+        </div>
+        <div class="help-modal-head-actions">
+          <div class="lang-switch help-lang-switch" role="group" aria-label="Sprache umschalten">
+            <button type="button" class="lang-btn help-lang-btn" data-lang="de" aria-pressed="true">DE</button>
+            <span class="lang-sep" aria-hidden="true">|</span>
+            <button type="button" class="lang-btn help-lang-btn" data-lang="en" aria-pressed="false">EN</button>
+          </div>
+          <button type="button" id="help-modal-close" class="celebration-close" aria-label="Schließen">×</button>
+        </div>
+      </div>
+
+      <div id="help-modal-body" class="help-modal-body" tabindex="0"></div>
+
+      <div class="help-modal-foot">
+        <span class="help-modal-esc-hint" data-i18n="helpModal.escHint">Esc oder Klick außerhalb zum Schließen</span>
+        <button type="button" id="help-modal-done" class="dev-btn" data-i18n="helpModal.doneBtn">Verstanden</button>
+      </div>
+    </div>
   </div>
 
   <!-- RULE EXPLANATION MODAL -->
@@ -628,9 +670,9 @@
     </div>
   </aside>
 
-  <script src="i18n.js?v=2" defer></script>
-  <script src="rules.js?v=2" defer></script>
-  <script src="extras.js?v=2" defer></script>
-  <script type="module" src="app.js?v=2"></script>
+  <script src="i18n.js?v=3" defer></script>
+  <script src="rules.js?v=3" defer></script>
+  <script src="extras.js?v=3" defer></script>
+  <script type="module" src="app.js?v=3"></script>
 </body>
 </html>

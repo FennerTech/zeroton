@@ -23,6 +23,8 @@
         nameHintText: 'Hier kannst du deinen automatisch vergebenen Namen jederzeit ändern – ganz ohne Login. Er erscheint in der Rangliste und Ruhmeshalle.',
         nameHintDismiss: 'Alles klar',
         langSwitchAria: 'Sprache umschalten',
+        helpBtn: 'Hilfe',
+        helpBtnTitle: 'Spielanleitung, Symbole & Meldungen erklären',
         themeSwitchAria: 'Farbschema wählen',
         themes: {
           cyan: 'Neon Cyan',
@@ -285,6 +287,154 @@
         chipAriaSuffix: '— Klicken für Erklärung',
         close: 'Schließen',
       },
+      helpModal: {
+        kicker: 'SPIELANLEITUNG & LEGENDE',
+        title: 'So funktioniert ZeroToN',
+        escHint: 'Esc oder Klick außerhalb zum Schließen',
+        doneBtn: 'Verstanden',
+        closeAria: 'Anleitung schließen',
+        goalTitle: 'Sinn & Ziel des Spiels',
+        goalParagraphs: [
+          'ZeroToN ist ein weltweites Open-End-Browsergame: Alle Spieler auf der ganzen Welt zählen gemeinsam an einem einzigen endlosen Zähler von 0 Richtung Unendlichkeit (N) – völlig kostenlos und ohne Registrierung.',
+          'Dein Ziel: Triff mit dem richtigen Timing möglichst viele der 31 besonderen Zahlen-Kategorien (z. B. Palindrome, Zweierpotenzen, Quadratzahlen oder Kombi-Jackpots), sammle seltene Zeit-Sterne durch Geduld, verewige dich in der Ruhmeshalle und klettere in der Rangliste nach oben!',
+        ],
+        sections: [
+          {
+            title: '1. Kopfzeile & Einstellungen',
+            items: [
+              {
+                badge: 'NAME … ✎',
+                desc: 'Dein persönlicher Spielername (max. 20 Zeichen). Klicke ins Feld, ändere ihn und bestätige mit Enter oder Klick daneben. Jeder Name ist weltweit einzigartig – möchtest du ihn auf einem zweiten Gerät nutzen, übertrage dein Profil mit dem Transfer-Code unter „Fortschritt“.',
+              },
+              {
+                badge: '● Farbkreise (Themes)',
+                desc: 'Links vom Strich wählst du frei aus 5 Farbschemata (inkl. Hellem Design). Rechts vom Strich liegen 4 freischaltbare Prestige-Themes (Matrix, Plasma, Solar, Rhodium). Ein Klick auf einen gesperrten Kreis zeigt dir, wie du ihn freischaltest.',
+              },
+              {
+                badge: 'DE | EN',
+                desc: 'Schaltet die gesamte Oberfläche, die Zahl in Worten und alle Einträge der Ruhmeshalle sofort zwischen Deutsch und Englisch um.',
+              },
+              {
+                badge: '? Hilfe',
+                desc: 'Öffnet jederzeit diese Anleitung mit der Übersicht aller Symbole, Buttons und Meldungen.',
+              },
+            ],
+          },
+          {
+            title: '2. Status-Symbole über dem Zähler',
+            items: [
+              {
+                badge: '⏱ Aktiv 00:00:00',
+                desc: 'Zeigt deine laufende Seitenaktivität im aktuellen 24-Stunden-Zyklus für die Zeit-Sterne an. Der Timer läuft automatisch mit, solange die Seite geöffnet ist – auch im Hintergrund-Tab.',
+              },
+              {
+                badge: '🔥 X Tage',
+                desc: 'Deine persönliche Tages-Serie (Daily Streak): Wie viele Tage in Folge du mindestens einen Klick am Zähler gemacht hast.',
+              },
+              {
+                badge: '⚡ X/Min (+ OVERDRIVE)',
+                desc: 'Das aktuelle weltweite Klick-Tempo pro Minute. Ab 20 Klicks/Min schaltet der Zähler-Rahmen in den leuchtenden Overdrive-Modus.',
+              },
+              {
+                badge: '🚀 Saison-Event',
+                desc: 'Zeigt ein aktives Kalender-Event an (z. B. Launch-Event, Pi-Day, Halloween). Ein einziger Klick während des Events sichert dir dauerhaft das limitierte Event-Abzeichen.',
+              },
+              {
+                badge: '● Mystery-Zahl aktiv',
+                desc: 'Im Hintergrund ist immer eine geheime Zielzahl aktiv (200 bis 500 Klicks voraus). Niemand kennt sie – wer sie zufällig trifft, erhält den Mystery-Bonus und lost sofort die nächste Zahl aus.',
+              },
+              {
+                badge: '📡 Radar (≤ 5 Klicks)',
+                desc: 'Erscheint automatisch über dem Klick-Button, sobald eine reguläre Sonderzahl nur noch 1 bis 5 Klicks entfernt liegt (geheime Mystery-Zahlen werden nicht verraten).',
+              },
+              {
+                badge: '⏸ Pausiert (Standby)',
+                desc: 'Um die kostenlose Datenbank zu schonen, pausiert die Live-Verbindung nach 3 Minuten ohne Aktivität oder im Hintergrund-Tab. Ein Klick auf das Banner oder die Seite verbindet sofort wieder nahtlos.',
+              },
+            ],
+          },
+          {
+            title: '3. Klicken, Cooldowns & Fairness-Regeln',
+            items: [
+              {
+                badge: '+1 ZÄHLEN / Leertaste',
+                desc: 'Erhöht den globalen Zähler um +1. Zum Schutz gegen Autoklicker gilt ein Limit von 1 Klick pro Sekunde (sichtbar am Fortschrittsring und -balken).',
+              },
+              {
+                badge: '5s Jubel-Pause',
+                desc: 'Wenn du eine besondere Zahl triffst, erscheint unten deine Treffer-Meldung und dein Klick-Button pausiert für 5 Sekunden, damit auch andere Spieler eine faire Chance auf Folge-Zahlen haben.',
+              },
+              {
+                badge: 'KOMBI-JACKPOT (x2+)',
+                desc: 'Erfüllt eine Zahl mehrere der 31 Regeln gleichzeitig (z. B. 1.024 = Quadratzahl + Zweierpotenz), erhält sie ein Kombi-Abzeichen und die höchste beteiligte Seltenheitsstufe.',
+              },
+              {
+                badge: '⚡ Staffelstab-Regel',
+                desc: 'Anti-Monopol bei Hunderter-Übergängen: „Neustart“ (endet auf 01) wird nur vergeben, wenn ein ANDERER Spieler klickt als bei der 00 davor. Holt derselbe Spieler erst 99 und direkt danach 00, ersetzt die wertvollere 00 seinen 99-Eintrag.',
+              },
+              {
+                badge: '🤝 Vorlagen (Assists)',
+                desc: 'Klickst du genau 1 Zahl vor einer Gold- oder Legendär-Marke und bereitest so den Treffer vor, wird dir im Profil eine Vorlage gutgeschrieben.',
+              },
+            ],
+          },
+          {
+            title: '4. Zeit-Sterne, Effekte & Ton',
+            items: [
+              {
+                badge: '★ 5 Zeit-Sterne (24h)',
+                desc: 'Solange die Seite geöffnet bleibt, erscheinen im 24h-Zyklus 5 Metall-Sterne: Eisen (1 Std.), Kupfer (3 Std.), Silber (6 Std.), Gold (12 Std.) und Rhodium (24 Std.). Die Leiste unter dem Button zeigt dir den genauen Countdown zum nächsten Stern.',
+              },
+              {
+                badge: 'JETZT FANGEN! (60s)',
+                desc: 'Erscheint ein Stern, bleibt er genau 1 Minute lang klickbar! Klickst du ihn rechtzeitig an, zählt er für deine Rangliste – danach verschwindet er. Nach 24 Std. (+ 1 Min. für Rhodium) beginnt der Zyklus von vorn.',
+              },
+              {
+                badge: '✨ Effekte an / aus',
+                desc: 'Schaltet die Neon-Partikel- und Konfetti-Animationen bei Treffern ein oder aus.',
+              },
+              {
+                badge: '🔊 Ton & 3-2-1 an / aus',
+                desc: 'Aktiviert dezente Klick-Töne, Seltenheits-Akkorde und das 3-2-1-Akustiksignal kurz vor Erscheinen eines Zeit-Sterns – ideal, falls du gerade in einem anderen Browser-Tab unterwegs bist.',
+              },
+            ],
+          },
+          {
+            title: '5. Die 4 Bereiche (Tabs)',
+            items: [
+              {
+                badge: 'Ruhmeshalle',
+                desc: 'Chronik aller getroffenen Sonderzahlen (filterbar nach Bronze, Silber, Gold, Legendär). Klicke auf ein Kategorie-Feld (ⓘ) für die mathematische Erklärung. Bei eigenen Treffern kannst du Text teilen (📋), eine Trophäen-Grafik speichern (🖼 PNG), eine Zahl als Signatur anpinnen (📌) oder bei Gold/Legendär eine kurze Gravur (✍) hinterlassen.',
+              },
+              {
+                badge: 'Rangliste',
+                desc: 'Strenge Sortierung: 1. Anzahl Sonderzahlen → 2. Zeit-Sterne (Eisen → Kupfer → Silber → Gold → Rhodium) → 3. Klicks. Zeigt die Top 50 plus deine eigene Position, deinen nächsten Rivalen (⚔️) und den Wochen-Champion (👑 Woche).',
+              },
+              {
+                badge: 'Regelwerk (31)',
+                desc: 'Alle 31 Sonderzahlen-Kategorien zum Nachschlagen inkl. deinem persönlichen 31er-Sammel-Kodex. Klicke auf jede Karte für die genaue Erklärung mit Beispielen.',
+              },
+              {
+                badge: 'Fortschritt',
+                desc: 'Deine 3 entspannten Tages-Aufgaben (Reset um Mitternacht), deine tägliche Glückszahl (Endziffer 00–99), dein Statistik-Profil, die Gemeinschafts-Welt-Ären sowie dein Profil-Backup (ZTN1-Transfer-Code / JSON) für den Gerätewechsel zwischen PC und Smartphone.',
+              },
+            ],
+          },
+          {
+            title: '6. Hinweise & System-Meldungen',
+            items: [
+              {
+                badge: 'Meldungen unten (×)',
+                desc: 'Alle Hinweise (z. B. vergebener Name, gesperrtes Prestige-Theme, Staffelstab-Regel, Glückstreffer oder Verbindungs-Infos) erscheinen übersichtlich am unteren Bildschirmrand, verdecken nichts Wichtiges und lassen sich jederzeit per × oder Esc sofort schließen.',
+              },
+              {
+                badge: 'Datenschutz & Besucher',
+                desc: 'Ganz unten in der Fußzeile findest du das Impressum, die jederzeit änderbaren Datenschutzeinstellungen sowie (bei deiner Zustimmung) den optionalen Fennertech-Besucherzähler.',
+              },
+            ],
+          },
+        ],
+      },
       consent: {
         title: 'Datenschutz & lokale Speicherung',
         text: 'ZeroToN speichert technisch notwendige Spieldaten (Spielstand, anonyme Spieler-ID, Name, Sprache, Theme) lokal im Browser (localStorage). Mit deiner freiwilligen Einwilligung laden wir zusätzlich den externen Besucherzähler von besucherzaehler-kostenlos.de (Art. 6 Abs. 1 lit. a DSGVO / § 25 Abs. 1 TDDDG). Du kannst deine Auswahl jederzeit in den Datenschutzeinstellungen ändern oder widerrufen.',
@@ -544,6 +694,8 @@
         nameHintText: 'You can change your auto-generated player name here anytime — no login needed. It appears in the Leaderboard and Hall of Fame.',
         nameHintDismiss: 'Got it',
         langSwitchAria: 'Switch language',
+        helpBtn: 'Help',
+        helpBtnTitle: 'Game guide, symbols & notifications explained',
         themeSwitchAria: 'Choose color theme',
         themes: {
           cyan: 'Neon Cyan',
@@ -805,6 +957,154 @@
         hitContextLabel: 'Matched Number',
         chipAriaSuffix: '— Click for explanation',
         close: 'Close',
+      },
+      helpModal: {
+        kicker: 'GAME GUIDE & LEGEND',
+        title: 'How ZeroToN Works',
+        escHint: 'Press Esc or click outside to close',
+        doneBtn: 'Got it',
+        closeAria: 'Close guide',
+        goalTitle: 'Purpose & Goal of the Game',
+        goalParagraphs: [
+          'ZeroToN is a minimalist worldwide open-end browser game: players across the globe count upward together on a single shared endless counter from 0 toward infinity (N) — completely free and with no login required.',
+          'Your goal: Time your clicks to hit as many of the 31 special number categories as possible (such as Palindromes, Powers of Two, Square Numbers, or Combo Jackpots), catch rare Time Stars through patience, immortalize your hits in the Hall of Fame, and climb the global Leaderboard!',
+        ],
+        sections: [
+          {
+            title: '1. Header & Controls',
+            items: [
+              {
+                badge: 'NAME … ✎',
+                desc: 'Your personal player name (up to 20 characters). Click the field, type a name, and press Enter or click outside to save. Every name is globally unique — to use the same profile on a second device, transfer it via your Transfer Code under "Progress".',
+              },
+              {
+                badge: '● Color Dots (Themes)',
+                desc: 'Pick from 5 free base themes (including Daylight mode) on the left. To the right of the divider are 4 unlockable Prestige Themes (Matrix, Plasma, Solar, Rhodium). Click a locked dot to see its unlock requirement.',
+              },
+              {
+                badge: 'DE | EN',
+                desc: 'Switches the entire UI, number-in-words display, and every Hall of Fame entry immediately between German and English.',
+              },
+              {
+                badge: '? Help',
+                desc: 'Opens this scrollable guide anytime to explain all symbols, buttons, and messages.',
+              },
+            ],
+          },
+          {
+            title: '2. Status Symbols Above the Counter',
+            items: [
+              {
+                badge: '⏱ Active 00:00:00',
+                desc: 'Shows your open-page activity time in the current 24-hour Time Stars cycle. It keeps ticking as long as the page stays open — even in a background tab.',
+              },
+              {
+                badge: '🔥 X days',
+                desc: 'Your personal Daily Streak: how many consecutive days you have logged at least one click.',
+              },
+              {
+                badge: '⚡ X/min (+ OVERDRIVE)',
+                desc: 'Live global counting speed per minute. At 20+ clicks/min, the counter frame glows in Overdrive mode.',
+              },
+              {
+                badge: '🚀 Seasonal Event',
+                desc: 'Shows an active calendar event (e.g. Launch Event, Pi Day, Halloween). Making a single click during the event permanently unlocks its limited badge.',
+              },
+              {
+                badge: '● Mystery target active',
+                desc: 'A secret bonus number is always hidden 200 to 500 clicks ahead. Nobody knows it — whoever hits it claims the Mystery bonus and immediately rolls the next secret target.',
+              },
+              {
+                badge: '📡 Radar (≤ 5 clicks)',
+                desc: 'Appears automatically above the button whenever a regular special number is 1 to 5 clicks away (secret Mystery targets stay hidden).',
+              },
+              {
+                badge: '⏸ Paused (Standby)',
+                desc: 'To conserve free database connections, the live stream pauses automatically when switching tabs or after 3 minutes of inactivity. Click the banner or anywhere on the page to reconnect seamlessly.',
+              },
+            ],
+          },
+          {
+            title: '3. Clicking, Cooldowns & Fairness Rules',
+            items: [
+              {
+                badge: '+1 COUNT / Spacebar',
+                desc: 'Increments the global counter by +1. To keep things fair against autoclickers, clicks are limited to 1 per second (shown via the ring and progress bar).',
+              },
+              {
+                badge: '5s Celebration Pause',
+                desc: 'Hitting a special number displays your celebration card at the bottom and pauses your button for 5 seconds so other players get a fair shot at following numbers.',
+              },
+              {
+                badge: 'COMBO JACKPOT (x2+)',
+                desc: 'When a single number satisfies multiple rules at once (e.g. 1,024 = Square Number + Power of Two), it earns a Combo badge and the highest involved rarity tier.',
+              },
+              {
+                badge: '⚡ Baton Rule',
+                desc: 'Anti-monopoly rule at century marks: "Fresh Start" (ending in 01) only counts if a DIFFERENT player clicks after 00. If the SAME player hits 99 and immediately hits 00 next, the higher-value 00 entry replaces their 99 entry.',
+              },
+              {
+                badge: '🤝 Assists',
+                desc: 'Clicking 1 step before a Gold or Legendary number sets up the milestone and credits an Assist to your stats profile.',
+              },
+            ],
+          },
+          {
+            title: '4. Time Stars, FX & Audio',
+            items: [
+              {
+                badge: '★ 5 Time Stars (24h)',
+                desc: 'While the page stays open, 5 metallic stars appear across a 24-hour cycle: Iron (1h), Copper (3h), Silver (6h), Gold (12h), and Rhodium (24h). The schedule bar below the click button shows the exact countdown to each star.',
+              },
+              {
+                badge: 'CATCH NOW! (60s)',
+                desc: 'Once a star spawns, it stays clickable for exactly 1 minute! Click it in time to add it to your Leaderboard profile — otherwise it fades away. After 24h (+ 1 min for Rhodium), the cycle restarts.',
+              },
+              {
+                badge: '✨ FX on / off',
+                desc: 'Toggles neon particle and confetti bursts on special hits.',
+              },
+              {
+                badge: '🔊 Audio & 3-2-1 on / off',
+                desc: 'Toggles tactile click ticks, rarity chords, and the 3-2-1 acoustic beep right before a Time Star appears — handy when you are browsing another tab.',
+              },
+            ],
+          },
+          {
+            title: '5. The 4 Tabs',
+            items: [
+              {
+                badge: 'Hall of Fame',
+                desc: 'Chronological log of special hits (filterable by Bronze, Silver, Gold, Legendary). Click any category chip (ⓘ) for its mathematical explanation. On your own hits you can copy share text (📋), download a trophy card (🖼 PNG), pin a Signature number (📌), or add a short Engraving (✍) on Gold/Legendary hits.',
+              },
+              {
+                badge: 'Leaderboard',
+                desc: 'Strict ranking order: 1) Special Numbers → 2) Time Stars (Iron → Copper → Silver → Gold → Rhodium) → 3) Clicks. Displays the Top 50 plus your own rank, Next Rival tracker (⚔️), and Weekly Champion (👑 Week).',
+              },
+              {
+                badge: 'Rules (31)',
+                desc: 'Complete reference of all 31 special number categories plus your personal 31-Rule Collector Codex. Click any card for detailed explanations and examples.',
+              },
+              {
+                badge: 'Progress',
+                desc: 'Your 3 daily mini-quests (reset at midnight), personal Lucky Number of the Day (ending 00–99), Statistics Profile, Community World Eras, and Profile Backup (ZTN1 Transfer Code / JSON) to move your profile between PC and smartphone.',
+              },
+            ],
+          },
+          {
+            title: '6. Notifications & System Messages',
+            items: [
+              {
+                badge: 'Bottom Toasts (×)',
+                desc: 'All notices (such as name already taken, locked Prestige Theme, Baton Rule, Lucky Hit, or connection updates) appear neatly at the bottom of the screen so they never block the header or counter, and can be dismissed immediately with × or Esc.',
+              },
+              {
+                badge: 'Privacy & Visitors',
+                desc: 'At the very bottom footer you can open the Legal Notice & Privacy page, adjust your Privacy Settings anytime, and view the optional Fennertech visitor counter if enabled.',
+              },
+            ],
+          },
+        ],
       },
       consent: {
         title: 'Privacy & Local Storage',

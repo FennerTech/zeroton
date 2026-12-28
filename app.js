@@ -4,7 +4,7 @@
  * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
  */
 
-import { Storage } from './storage.js?v=2';
+import { Storage } from './storage.js?v=3';
 
 const global = window;
 const { I18n, Rules, Extras } = global.ZeroToN;
@@ -60,6 +60,7 @@ const appState = {
   currentTheme: 'cyan',
   activeCelebration: null,
   activeRuleInfo: null,
+  helpModalOpen: false,
   infoToastTimer: null,
   nameSavedBadgeTimer: null,
   clickBusy: false,
@@ -170,6 +171,13 @@ const appState = {
     dom.infoToast = document.getElementById('info-toast');
     dom.infoToastTitle = document.getElementById('info-toast-title');
     dom.infoToastBody = document.getElementById('info-toast-body');
+    dom.infoToastClose = document.getElementById('info-toast-close');
+
+    dom.helpOpenBtn = document.getElementById('help-open-btn');
+    dom.helpModal = document.getElementById('help-modal');
+    dom.helpModalBody = document.getElementById('help-modal-body');
+    dom.helpModalClose = document.getElementById('help-modal-close');
+    dom.helpModalDone = document.getElementById('help-modal-done');
 
     dom.consentBanner = document.getElementById('consent-banner');
     dom.consentAcceptBtn = document.getElementById('consent-accept-btn');
@@ -229,7 +237,16 @@ const appState = {
     dom.playerNameInput.title = I18n.t('header.nameTooltip');
     dom.langSwitch.setAttribute('aria-label', I18n.t('header.langSwitchAria'));
     dom.themePicker.setAttribute('aria-label', I18n.t('header.themeSwitchAria'));
+    if (dom.helpOpenBtn) {
+      dom.helpOpenBtn.title = I18n.t('header.helpBtnTitle');
+    }
     dom.celebrationClose.setAttribute('aria-label', I18n.t('celebration.close'));
+    if (dom.infoToastClose) {
+      dom.infoToastClose.setAttribute('aria-label', I18n.t('celebration.close'));
+    }
+    if (dom.helpModalClose) {
+      dom.helpModalClose.setAttribute('aria-label', I18n.t('helpModal.closeAria'));
+    }
     dom.ruleModalClose.setAttribute('aria-label', I18n.t('ruleInfo.close'));
     dom.soundToggleBtn.title = I18n.t('stars.soundToggleTitle');
     dom.fxToggleBtn.title = I18n.t('stars.fxToggleTitle');
@@ -1380,6 +1397,16 @@ const appState = {
     dom.celebrationToast.classList.add('hidden');
   }
 
+  function hideInfoToast() {
+    if (appState.infoToastTimer) {
+      clearTimeout(appState.infoToastTimer);
+      appState.infoToastTimer = null;
+    }
+    if (dom.infoToast) {
+      dom.infoToast.classList.add('hidden');
+    }
+  }
+
   function showInfoToast(titleText, bodyText, isRawText) {
     if (appState.infoToastTimer) {
       clearTimeout(appState.infoToastTimer);
@@ -1389,8 +1416,96 @@ const appState = {
     dom.infoToast.classList.remove('hidden');
 
     appState.infoToastTimer = setTimeout(() => {
-      dom.infoToast.classList.add('hidden');
-    }, 4200);
+      hideInfoToast();
+    }, 5500);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Game Guide / Help Modal (Scrollable, Bilingual DE / EN)
+  // ---------------------------------------------------------------------------
+
+  function renderHelpModal() {
+    if (!dom.helpModalBody) return;
+    const guide = I18n.t('helpModal');
+    if (!guide || typeof guide !== 'object') return;
+
+    dom.helpModalBody.innerHTML = '';
+
+    // Purpose & Goal intro box
+    const goalBox = document.createElement('section');
+    goalBox.className = 'help-goal-box';
+
+    const goalTitle = document.createElement('h3');
+    goalTitle.className = 'help-goal-title';
+    goalTitle.textContent = guide.goalTitle;
+    goalBox.appendChild(goalTitle);
+
+    if (Array.isArray(guide.goalParagraphs)) {
+      guide.goalParagraphs.forEach((pText) => {
+        const p = document.createElement('p');
+        p.className = 'help-goal-text';
+        p.textContent = pText;
+        goalBox.appendChild(p);
+      });
+    }
+    dom.helpModalBody.appendChild(goalBox);
+
+    // Structured sections
+    if (Array.isArray(guide.sections)) {
+      guide.sections.forEach((sec) => {
+        const secEl = document.createElement('section');
+        secEl.className = 'help-section';
+
+        const h3 = document.createElement('h3');
+        h3.className = 'help-section-title';
+        h3.textContent = sec.title;
+        secEl.appendChild(h3);
+
+        const list = document.createElement('div');
+        list.className = 'help-item-list';
+
+        if (Array.isArray(sec.items)) {
+          sec.items.forEach((item) => {
+            const row = document.createElement('div');
+            row.className = 'help-item';
+
+            const badge = document.createElement('span');
+            badge.className = 'help-item-badge';
+            badge.textContent = item.badge;
+
+            const desc = document.createElement('p');
+            desc.className = 'help-item-desc';
+            desc.textContent = item.desc;
+
+            row.appendChild(badge);
+            row.appendChild(desc);
+            list.appendChild(row);
+          });
+        }
+
+        secEl.appendChild(list);
+        dom.helpModalBody.appendChild(secEl);
+      });
+    }
+  }
+
+  function openHelpModal() {
+    if (!dom.helpModal) return;
+    appState.helpModalOpen = true;
+    renderHelpModal();
+    dom.helpModal.classList.remove('hidden');
+    if (dom.helpModalBody) {
+      dom.helpModalBody.scrollTop = 0;
+    }
+    if (dom.helpModalClose) {
+      dom.helpModalClose.focus();
+    }
+  }
+
+  function closeHelpModal() {
+    if (!dom.helpModal) return;
+    appState.helpModalOpen = false;
+    dom.helpModal.classList.add('hidden');
   }
 
   // ---------------------------------------------------------------------------
@@ -2298,6 +2413,9 @@ const appState = {
     if (appState.activeRuleInfo) {
       renderRuleInfoModal();
     }
+    if (appState.helpModalOpen) {
+      renderHelpModal();
+    }
     renderChronosStarUI(Date.now());
     if (appState.cooldown.endTime <= Date.now()) {
       resetButtonReadyState();
@@ -2368,17 +2486,21 @@ const appState = {
     document.addEventListener('pointerdown', onUserInteraction, { passive: true });
     document.addEventListener('keydown', onUserInteraction, { passive: true });
 
-    // Spacebar shortcut when not typing in an input + Escape to close modals
+    // Spacebar shortcut when not typing in an input + Escape to close modals & toasts
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (appState.helpModalOpen) {
+          closeHelpModal();
+        }
         if (appState.activeRuleInfo) {
           closeRuleInfoModal();
         }
+        hideInfoToast();
         dismissNameHint();
         return;
       }
       if (e.code !== 'Space' && e.key !== ' ') return;
-      if (appState.activeRuleInfo) return;
+      if (appState.activeRuleInfo || appState.helpModalOpen) return;
       const tag = document.activeElement && document.activeElement.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'SELECT') {
         return;
@@ -2394,6 +2516,29 @@ const appState = {
         closeRuleInfoModal();
       }
     });
+
+    // Help / Guide modal opening & closing
+    if (dom.helpOpenBtn) {
+      dom.helpOpenBtn.addEventListener('click', openHelpModal);
+    }
+    if (dom.helpModalClose) {
+      dom.helpModalClose.addEventListener('click', closeHelpModal);
+    }
+    if (dom.helpModalDone) {
+      dom.helpModalDone.addEventListener('click', closeHelpModal);
+    }
+    if (dom.helpModal) {
+      dom.helpModal.addEventListener('click', (e) => {
+        if (e.target === dom.helpModal) {
+          closeHelpModal();
+        }
+      });
+    }
+
+    // Manual close button on bottom info toast
+    if (dom.infoToastClose) {
+      dom.infoToastClose.addEventListener('click', hideInfoToast);
+    }
 
     // One-time player name hint dismissal
     dom.nameHintClose.addEventListener('click', dismissNameHint);
