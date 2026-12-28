@@ -441,15 +441,17 @@ body {
   margin: 0;
   padding-left: 20px;
   font-family: var(--font-mono);
-  font-size: 0.72rem;
-  color: var(--text-muted);
-  letter-spacing: 0.02em;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  letter-spacing: 0.015em;
 }
 
 .brand-mail-link {
   color: var(--cyan);
+  font-weight: 600;
   text-decoration: none;
-  border-bottom: 1px dashed rgba(0, 229, 255, 0.45);
+  border-bottom: 1px dashed rgba(var(--cyan-rgb), 0.55);
   transition: color 0.16s ease, border-color 0.16s ease, text-shadow 0.16s ease;
 }
 
@@ -3274,31 +3276,29 @@ html[data-theme='light'] .era-badge {
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 8px 10px;
+  gap: 6px 10px;
   margin-bottom: 14px;
-  padding: 8px 14px;
-  background: var(--card-bg);
-  border: 1px solid var(--border-subtle);
+  padding: 6px 12px;
+  background: rgba(148, 163, 184, 0.04);
+  border: 1px solid rgba(148, 163, 184, 0.18);
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
-  font-size: 0.74rem;
-  color: var(--text-secondary);
+  font-size: 0.72rem;
+  color: var(--text-muted);
 }
 
 .vc-tag {
-  font-size: 0.64rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  color: var(--cyan);
-  background: rgba(var(--cyan-rgb), 0.12);
-  border: 1px solid rgba(var(--cyan-rgb), 0.3);
-  padding: 2px 7px;
-  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding-right: 10px;
+  border-right: 1px solid var(--border-subtle);
 }
 
 .vc-item strong {
-  color: var(--text-primary);
-  font-weight: 700;
+  color: var(--text-secondary);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -4366,7 +4366,7 @@ html.device-mobile .rule-modal {
 
   .brand-credit {
     padding-left: 0;
-    font-size: 0.74rem;
+    font-size: 0.78rem;
     line-height: 1.4;
   }
 
