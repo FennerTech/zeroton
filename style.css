@@ -2706,6 +2706,33 @@ html[data-theme='light'] .era-badge {
    LEADERBOARD PANEL
    ========================================================================== */
 
+.lb-mode-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.lb-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.lb-week-badge {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--cyan);
+  background: rgba(var(--cyan-rgb), 0.1);
+  border: 1px solid rgba(var(--cyan-rgb), 0.34);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
 .leaderboard-rule-banner {
   margin-bottom: 14px;
   padding: 9px 12px;

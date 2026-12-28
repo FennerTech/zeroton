@@ -71,7 +71,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
@@ -382,6 +382,13 @@
 
         <!-- PANEL 2: LEADERBOARD -->
         <div id="panel-leaderboard" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-leaderboard">
+          <div class="lb-mode-toolbar">
+            <div class="lb-mode-switch" id="lb-mode-switch" role="group" aria-label="Ranglisten-Zeitraum">
+              <button type="button" class="filter-pill active" data-lb-mode="all" aria-pressed="true" data-i18n="leaderboard.modeAll">Gesamt</button>
+              <button type="button" class="filter-pill" data-lb-mode="weekly" aria-pressed="false" data-i18n="leaderboard.modeWeekly">Diese Woche</button>
+            </div>
+            <span id="lb-week-badge" class="lb-week-badge hidden"></span>
+          </div>
           <div id="rival-tracker" class="rival-tracker hidden"></div>
           <div class="leaderboard-rule-banner" data-i18n="leaderboard.rankingRule"></div>
           <div id="leaderboard-container" class="leaderboard-wrap"></div>
@@ -670,9 +677,9 @@
     </div>
   </aside>
 
-  <script src="i18n.js?v=3" defer></script>
+  <script src="i18n.js?v=7" defer></script>
   <script src="rules.js?v=3" defer></script>
   <script src="extras.js?v=3" defer></script>
-  <script type="module" src="app.js?v=6"></script>
+  <script type="module" src="app.js?v=7"></script>
 </body>
 </html>

@@ -77,6 +77,7 @@ const ERAS_CACHE_TTL_MS = 60 * 1000; // 60s cache for rare global eras
 const HOF_PAGE_SIZE = 50;
 const LEADERBOARD_LIMIT = 50;
 const SEVEN_DAYS_MS = 7 * 24 * 3600 * 1000;
+const LAUNCH_WEEK_KEY = '2026-W53'; // Launch week (Mon Dec 28, 2026) — existing day-1 totals count toward this week
 
 const STAR_TIERS = [
   { id: 'iron', shortKey: 'i', hours: 1, thresholdMs: 1 * HOUR_MS },
@@ -186,6 +187,46 @@ function getYesterdayDateKey() {
   const d = new Date();
   d.setDate(d.getDate() - 1);
   return getLocalDateKey(d);
+}
+
+/**
+ * Returns the UTC ISO-8601 week key (Monday 00:00 UTC -> Sunday 23:59 UTC), e.g. "2026-W53".
+ */
+function getIsoWeekKey(dateObj) {
+  const d = dateObj ? new Date(dateObj.getTime()) : new Date();
+  const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const dayNum = utc.getUTCDay() || 7; // Mon=1 .. Sun=7
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((utc - yearStart) / 86400000 + 1) / 7);
+  return utc.getUTCFullYear() + '-W' + String(weekNo).padStart(2, '0');
+}
+
+function getIsoWeekNumber(weekKey) {
+  const match = String(weekKey || '').match(/-W(\d{2})$/);
+  return match ? Number(match[1]) : 1;
+}
+
+function sortPlayersStrict(list) {
+  list.sort((a, b) => {
+    if (b.hofCount !== a.hofCount) return b.hofCount - a.hofCount;
+    if (b.stars.iron !== a.stars.iron) return b.stars.iron - a.stars.iron;
+    if (b.stars.copper !== a.stars.copper) return b.stars.copper - a.stars.copper;
+    if (b.stars.silver !== a.stars.silver) return b.stars.silver - a.stars.silver;
+    if (b.stars.gold !== a.stars.gold) return b.stars.gold - a.stars.gold;
+    if (b.stars.rhodium !== a.stars.rhodium) return b.stars.rhodium - a.stars.rhodium;
+    if (b.clicks !== a.clicks) return b.clicks - a.clicks;
+    return a.name.localeCompare(b.name);
+  });
+  for (let i = 0; i < list.length; i++) {
+    list[i].rank = i + 1;
+  }
+  return list;
+}
+
+function hasAnyStar(stars) {
+  if (!stars) return false;
+  return Boolean(stars.iron || stars.copper || stars.silver || stars.gold || stars.rhodium);
 }
 
 function classifyFirebaseError(err) {
@@ -303,6 +344,7 @@ function createDefaultPersonalProgress() {
     luckyHits: 0,
     luckyDaily: { date: null, ending: null },
     lastClickMilestone: 0,
+    weekKey: null,
   };
 }
 
@@ -1003,13 +1045,42 @@ async function registerClick(payload) {
       };
     }
 
-    // 5. Atomic player counter update (NO prior download!)
+    // 5. Atomic player counter update (NO prior download!) + UTC ISO weekly stats
+    const currentWeekKey = getIsoWeekKey();
+    const progBefore = loadPersonalProgress();
     const playerPatch = {
       nm: verifiedUserName,
       c: increment(1),
     };
     if (hofDelta !== 0) {
       playerPatch.h = increment(hofDelta);
+    }
+
+    const sameWeekTracked = progBefore.weekKey === currentWeekKey;
+    if (sameWeekTracked) {
+      playerPatch.wk = currentWeekKey;
+      playerPatch.wc = increment(1);
+      if (hofDelta !== 0) {
+        playerPatch.wh = increment(hofDelta);
+      }
+    } else if (currentWeekKey === LAUNCH_WEEK_KEY && (progBefore.clicks || 0) > 0) {
+      // Seamless launch-week continuity: preserve earlier day-1 clicks/hits/stars in 2026-W53
+      playerPatch.wk = currentWeekKey;
+      playerPatch.wc = (progBefore.clicks || 0) + 1;
+      playerPatch.wh = Math.max(0, (progBefore.hofCount || 0) + hofDelta);
+      playerPatch.wst = {
+        i: (progBefore.stars && progBefore.stars.iron) || 0,
+        co: (progBefore.stars && progBefore.stars.copper) || 0,
+        s: (progBefore.stars && progBefore.stars.silver) || 0,
+        g: (progBefore.stars && progBefore.stars.gold) || 0,
+        r: (progBefore.stars && progBefore.stars.rhodium) || 0,
+      };
+    } else {
+      // Fresh weekly start (every Monday 00:00 UTC or new player)
+      playerPatch.wk = currentWeekKey;
+      playerPatch.wc = 1;
+      playerPatch.wh = Math.max(0, hofDelta);
+      playerPatch.wst = { i: 0, co: 0, s: 0, g: 0, r: 0 };
     }
     await update(ref(db, 'players/' + userId), playerPatch);
 
@@ -1037,6 +1108,7 @@ async function registerClick(payload) {
 
     // 8. Update local personal progression (0 Firebase bytes!)
     const prog = loadPersonalProgress();
+    prog.weekKey = currentWeekKey;
     prog.clicks = (prog.clicks || 0) + 1;
     if (hofDelta !== 0) {
       prog.hofCount = Math.max(0, (prog.hofCount || 0) + hofDelta);
@@ -1157,19 +1229,7 @@ async function registerClick(payload) {
         list.push(target);
       }
 
-      list.sort((a, b) => {
-        if (b.hofCount !== a.hofCount) return b.hofCount - a.hofCount;
-        if (b.stars.iron !== a.stars.iron) return b.stars.iron - a.stars.iron;
-        if (b.stars.copper !== a.stars.copper) return b.stars.copper - a.stars.copper;
-        if (b.stars.silver !== a.stars.silver) return b.stars.silver - a.stars.silver;
-        if (b.stars.gold !== a.stars.gold) return b.stars.gold - a.stars.gold;
-        if (b.stars.rhodium !== a.stars.rhodium) return b.stars.rhodium - a.stars.rhodium;
-        if (b.clicks !== a.clicks) return b.clicks - a.clicks;
-        return a.name.localeCompare(b.name);
-      });
-      for (let i = 0; i < list.length; i++) {
-        list[i].rank = i + 1;
-      }
+      sortPlayersStrict(list);
       const idx = list.findIndex((p) => p.userId === userId);
       if (idx !== -1) {
         lb.currentUserStats = list[idx];
@@ -1179,6 +1239,55 @@ async function registerClick(payload) {
         lb.currentUserStats = lb.currentUserOutsideTop;
       }
       lb.totalPlayers = list.length + (lb.currentUserOutsideTop ? 1 : 0);
+
+      // Also patch weekly view in memory immediately
+      if (lb.weekly && lb.weekly.weekKey === currentWeekKey) {
+        const wlb = lb.weekly;
+        const wList = Array.isArray(wlb.topPlayers) ? wlb.topPlayers : [];
+        let wTarget = wList.find((p) => p.userId === userId);
+        if (!wTarget && wlb.currentUserOutsideTop && wlb.currentUserOutsideTop.userId === userId) {
+          wTarget = wlb.currentUserOutsideTop;
+        }
+        if (wTarget) {
+          wTarget.name = verifiedUserName;
+          wTarget.clicks = (wTarget.clicks || 0) + 1;
+          if (hofDelta !== 0) {
+            wTarget.hofCount = Math.max(0, (wTarget.hofCount || 0) + hofDelta);
+          }
+        } else {
+          wTarget = {
+            userId,
+            name: verifiedUserName,
+            clicks: sameWeekTracked
+              ? 1
+              : currentWeekKey === LAUNCH_WEEK_KEY
+                ? Math.max(1, prog.clicks || 1)
+                : 1,
+            hofCount: sameWeekTracked
+              ? Math.max(0, hofDelta)
+              : currentWeekKey === LAUNCH_WEEK_KEY
+                ? Math.max(0, prog.hofCount || 0)
+                : Math.max(0, hofDelta),
+            stars:
+              !sameWeekTracked && currentWeekKey === LAUNCH_WEEK_KEY
+                ? { ...prog.stars }
+                : createEmptyStars(),
+            signatureHit: prog.signatureHit ? { ...prog.signatureHit } : null,
+            rank: wList.length + 1,
+          };
+          wList.push(wTarget);
+        }
+        sortPlayersStrict(wList);
+        const wIdx = wList.findIndex((p) => p.userId === userId);
+        if (wIdx !== -1) {
+          wlb.currentUserStats = wList[wIdx];
+          wlb.currentUserOutsideTop = null;
+          wlb.nextRival = wIdx > 0 ? wList[wIdx - 1] : null;
+        } else if (wlb.currentUserOutsideTop && wlb.currentUserOutsideTop.userId === userId) {
+          wlb.currentUserStats = wlb.currentUserOutsideTop;
+        }
+        wlb.totalPlayers = wList.length + (wlb.currentUserOutsideTop ? 1 : 0);
+      }
     }
 
     // Refresh caches immediately ONLY if the player hit a Hall of Fame milestone
@@ -1309,32 +1418,64 @@ async function getHallOfFame(options) {
   };
 }
 
-function mapCloudPlayer(uid, val) {
+function mapCloudPlayer(uid, val, currentWeekKey) {
   const sigRaw = val && val.sig && typeof val.sig === 'object' ? val.sig : null;
+  const clicks = Math.max(0, Math.floor(Number(val && val.c) || 0));
+  const hofCount = Math.max(0, Math.floor(Number(val && val.h) || 0));
+  const stars = parseCloudStars(val && val.st);
+  const signatureHit =
+    sigRaw && typeof sigRaw.n === 'number'
+      ? { number: sigRaw.n, rarity: String(sigRaw.rar || 'bronze') }
+      : null;
+
+  const storedWk = val && typeof val.wk === 'string' ? val.wk : null;
+  let weeklyClicks = 0;
+  let weeklyHofCount = 0;
+  let weeklyStars = createEmptyStars();
+
+  if (storedWk === currentWeekKey) {
+    weeklyClicks = Math.max(0, Math.floor(Number(val.wc) || 0));
+    weeklyHofCount = Math.max(0, Math.floor(Number(val.wh) || 0));
+    weeklyStars = parseCloudStars(val.wst);
+  } else if (!storedWk && currentWeekKey === LAUNCH_WEEK_KEY) {
+    // Launch week continuity: all day-1 activity occurred in 2026-W53
+    weeklyClicks = clicks;
+    weeklyHofCount = hofCount;
+    weeklyStars = { ...stars };
+  }
+
   return {
     userId: uid,
     name: String((val && val.nm) || 'Player'),
-    clicks: Math.max(0, Math.floor(Number(val && val.c) || 0)),
-    hofCount: Math.max(0, Math.floor(Number(val && val.h) || 0)),
-    stars: parseCloudStars(val && val.st),
-    signatureHit:
-      sigRaw && typeof sigRaw.n === 'number'
-        ? { number: sigRaw.n, rarity: String(sigRaw.rar || 'bronze') }
-        : null,
+    clicks,
+    hofCount,
+    stars,
+    signatureHit,
+    weekKey: storedWk,
+    weeklyClicks,
+    weeklyHofCount,
+    weeklyStars,
   };
 }
 
 /**
  * Fetches Top 50 players using orderByChild('c') + limitToLast(50) with 20s cache,
- * then applies strict ZeroToN ranking (Special Numbers -> Iron -> Copper -> Silver -> Gold -> Rhodium -> Clicks).
+ * then builds both All-Time and Weekly leaderboards (0 extra Firebase reads!)
+ * with strict ZeroToN ranking (Special Numbers -> Iron -> Copper -> Silver -> Gold -> Rhodium -> Clicks).
  */
 async function getLeaderboard(options) {
   const opts = options || {};
   const currentUserId = opts.currentUserId || null;
   const force = Boolean(opts.force);
   const now = Date.now();
+  const currentWeekKey = getIsoWeekKey();
 
-  if (force || !cache.leaderboardRaw || now - cache.leaderboardFetchedAt > CACHE_TTL_MS) {
+  if (
+    force ||
+    !cache.leaderboardRaw ||
+    cache.leaderboardRaw.weekKey !== currentWeekKey ||
+    now - cache.leaderboardFetchedAt > CACHE_TTL_MS
+  ) {
     exitStandby();
     const topQuery = query(ref(db, 'players'), orderByChild('c'), limitToLast(LEADERBOARD_LIMIT));
     const snap = await get(topQuery);
@@ -1344,7 +1485,7 @@ async function getLeaderboard(options) {
     if (snap.exists()) {
       snap.forEach((child) => {
         seen.add(child.key);
-        list.push(mapCloudPlayer(child.key, child.val()));
+        list.push(mapCloudPlayer(child.key, child.val(), currentWeekKey));
       });
     }
 
@@ -1354,28 +1495,15 @@ async function getLeaderboard(options) {
       try {
         const ownSnap = await get(ref(db, 'players/' + currentUserId));
         if (ownSnap.exists()) {
-          extraCurrentUser = mapCloudPlayer(currentUserId, ownSnap.val());
+          extraCurrentUser = mapCloudPlayer(currentUserId, ownSnap.val(), currentWeekKey);
         }
       } catch (_err) {
         // ignore
       }
     }
 
-    // Strict ZeroToN Ranking: Special Numbers -> Iron -> Copper -> Silver -> Gold -> Rhodium -> Clicks -> Name
-    list.sort((a, b) => {
-      if (b.hofCount !== a.hofCount) return b.hofCount - a.hofCount;
-      if (b.stars.iron !== a.stars.iron) return b.stars.iron - a.stars.iron;
-      if (b.stars.copper !== a.stars.copper) return b.stars.copper - a.stars.copper;
-      if (b.stars.silver !== a.stars.silver) return b.stars.silver - a.stars.silver;
-      if (b.stars.gold !== a.stars.gold) return b.stars.gold - a.stars.gold;
-      if (b.stars.rhodium !== a.stars.rhodium) return b.stars.rhodium - a.stars.rhodium;
-      if (b.clicks !== a.clicks) return b.clicks - a.clicks;
-      return a.name.localeCompare(b.name);
-    });
-
-    for (let i = 0; i < list.length; i++) {
-      list[i].rank = i + 1;
-    }
+    // 1. All-Time Leaderboard (strict ZeroToN ranking)
+    sortPlayersStrict(list);
 
     let currentUserEntry = null;
     let nextRival = null;
@@ -1394,22 +1522,70 @@ async function getLeaderboard(options) {
       }
     }
 
-    // Sync local personal click/hof totals with cloud truth if cloud is ahead
+    // 2. Weekly Leaderboard (derived from same snapshot — 0 extra Firebase reads!)
+    const weeklyPool = [];
+    const allCandidates = extraCurrentUser ? list.concat([extraCurrentUser]) : list;
+    for (let i = 0; i < allCandidates.length; i++) {
+      const p = allCandidates[i];
+      if (p.weeklyClicks > 0 || p.weeklyHofCount > 0 || hasAnyStar(p.weeklyStars)) {
+        weeklyPool.push({
+          userId: p.userId,
+          name: p.name,
+          clicks: p.weeklyClicks,
+          hofCount: p.weeklyHofCount,
+          stars: { ...p.weeklyStars },
+          signatureHit: p.signatureHit ? { ...p.signatureHit } : null,
+          rank: 0,
+        });
+      }
+    }
+    sortPlayersStrict(weeklyPool);
+
+    const weeklyTop = weeklyPool.slice(0, LEADERBOARD_LIMIT);
+    let weeklyCurrentUser = null;
+    let weeklyNextRival = null;
+    let weeklyOutsideTop = null;
+
+    if (currentUserId) {
+      const wIdx = weeklyPool.findIndex((p) => p.userId === currentUserId);
+      if (wIdx !== -1) {
+        weeklyCurrentUser = weeklyPool[wIdx];
+        if (wIdx > 0) weeklyNextRival = weeklyPool[wIdx - 1];
+        if (wIdx >= LEADERBOARD_LIMIT) {
+          weeklyOutsideTop = weeklyPool[wIdx];
+        }
+      }
+    }
+
+    // Sync local personal click/hof totals & weekKey with cloud truth
     if (currentUserEntry) {
       const prog = loadPersonalProgress();
       if (currentUserEntry.clicks > prog.clicks) prog.clicks = currentUserEntry.clicks;
       prog.hofCount = currentUserEntry.hofCount;
       prog.stars = { ...currentUserEntry.stars };
       prog.signatureHit = currentUserEntry.signatureHit ? { ...currentUserEntry.signatureHit } : null;
+      if (currentUserEntry.weekKey === currentWeekKey) {
+        prog.weekKey = currentWeekKey;
+      }
       savePersonalProgress(prog);
     }
 
     cache.leaderboardRaw = {
+      weekKey: currentWeekKey,
       topPlayers: list,
       totalPlayers: list.length + (currentUserOutsideTop ? 1 : 0),
       currentUserStats: currentUserEntry,
       nextRival,
       currentUserOutsideTop,
+      weekly: {
+        weekKey: currentWeekKey,
+        weekNumber: getIsoWeekNumber(currentWeekKey),
+        topPlayers: weeklyTop,
+        totalPlayers: weeklyPool.length,
+        currentUserStats: weeklyCurrentUser,
+        nextRival: weeklyNextRival,
+        currentUserOutsideTop: weeklyOutsideTop,
+      },
     };
     cache.leaderboardFetchedAt = now;
   }
@@ -1429,9 +1605,38 @@ async function registerStarCatch(payload) {
 
   exitStandby();
 
+  const currentWeekKey = getIsoWeekKey();
+  const progBefore = loadPersonalProgress();
+
   try {
     const patch = { nm: userName };
     patch['st/' + shortKey] = increment(1);
+
+    if (progBefore.weekKey === currentWeekKey) {
+      patch.wk = currentWeekKey;
+      patch['wst/' + shortKey] = increment(1);
+    } else if (currentWeekKey === LAUNCH_WEEK_KEY && (progBefore.clicks || 0) > 0) {
+      patch.wk = currentWeekKey;
+      patch.wc = progBefore.clicks || 0;
+      patch.wh = progBefore.hofCount || 0;
+      const wst = {
+        i: (progBefore.stars && progBefore.stars.iron) || 0,
+        co: (progBefore.stars && progBefore.stars.copper) || 0,
+        s: (progBefore.stars && progBefore.stars.silver) || 0,
+        g: (progBefore.stars && progBefore.stars.gold) || 0,
+        r: (progBefore.stars && progBefore.stars.rhodium) || 0,
+      };
+      wst[shortKey] = (wst[shortKey] || 0) + 1;
+      patch.wst = wst;
+    } else {
+      const wst = { i: 0, co: 0, s: 0, g: 0, r: 0 };
+      wst[shortKey] = 1;
+      patch.wk = currentWeekKey;
+      patch.wc = 0;
+      patch.wh = 0;
+      patch.wst = wst;
+    }
+
     await update(ref(db, 'players/' + userId), patch);
     invalidateListCaches();
   } catch (err) {
@@ -1444,6 +1649,7 @@ async function registerStarCatch(payload) {
 
   // Update local personal progress
   const prog = loadPersonalProgress();
+  prog.weekKey = currentWeekKey;
   prog.stars[starType] = (prog.stars[starType] || 0) + 1;
 
   const newlyCompletedQuests = syncPersonalDailyAndStreak(prog, {
@@ -1601,14 +1807,22 @@ async function getHighlights() {
     }
   }
 
-  let weeklyChampionUserId = null;
-  let maxWeeklyHits = 0;
-  Object.keys(weeklyHitsByUser).forEach((uid) => {
-    if (weeklyHitsByUser[uid] > maxWeeklyHits) {
-      maxWeeklyHits = weeklyHitsByUser[uid];
-      weeklyChampionUserId = uid;
-    }
-  });
+  let weeklyChampionUserId =
+    cache.leaderboardRaw &&
+    cache.leaderboardRaw.weekly &&
+    cache.leaderboardRaw.weekly.topPlayers &&
+    cache.leaderboardRaw.weekly.topPlayers.length > 0
+      ? cache.leaderboardRaw.weekly.topPlayers[0].userId
+      : null;
+  if (!weeklyChampionUserId) {
+    let maxWeeklyHits = 0;
+    Object.keys(weeklyHitsByUser).forEach((uid) => {
+      if (weeklyHitsByUser[uid] > maxWeeklyHits) {
+        maxWeeklyHits = weeklyHitsByUser[uid];
+        weeklyChampionUserId = uid;
+      }
+    });
+  }
 
   return {
     comboRecord,

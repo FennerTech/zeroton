@@ -171,6 +171,11 @@
       },
       leaderboard: {
         empty: 'Noch keine Klicks registriert. Sei der Erste!',
+        emptyWeekly: 'Diese Woche wurden noch keine Klicks gezählt – hol dir den ersten Platz!',
+        modeAria: 'Ranglisten-Zeitraum wählen',
+        modeAll: 'Gesamt',
+        modeWeekly: 'Diese Woche',
+        weekBadge: 'KW {week} · Reset Mo 00:00 UTC',
         rankingRule: 'Strenge Rangfolge: 1. Sonderzahlen · 2. Eisen → Kupfer → Silber → Gold → Rhodium-Sterne · Anzeige: Top 50 (+ eigene Platzierung).',
         colRank: '#',
         colPlayer: 'Spieler',
@@ -180,10 +185,12 @@
         youBadge: 'DU',
         weeklyChampBadge: 'Woche',
         rivalLead: '👑 Du führst die Rangliste auf Platz #1 an!',
+        rivalLeadWeekly: '👑 Du führst diese Woche auf Platz #1 an!',
         rivalNeedHof: '⚔️ Platz #{rank} · Nur noch {diff} Sonderzahl(en) bis Platz #{targetRank} ({name})!',
         rivalNeedStar: '⚔️ Platz #{rank} · Gleichstand bei Sonderzahlen — 1 {star} bis Platz #{targetRank} ({name})!',
         rivalNeedClicks: '⚔️ Platz #{rank} · Kopf-an-Kopf mit Platz #{targetRank} ({name}) — ein Klick entscheidet!',
         outsideTopNote: 'Deine aktuelle Platzierung außerhalb der Top 50',
+        outsideTopNoteWeekly: 'Deine Wochen-Platzierung außerhalb der Top 50',
         noStarsYet: '—',
       },
       rulesView: {
@@ -407,8 +414,8 @@
                 desc: 'Chronik aller getroffenen Sonderzahlen (filterbar nach Bronze, Silber, Gold, Legendär). Klicke auf ein Kategorie-Feld (ⓘ) für die mathematische Erklärung. Bei eigenen Treffern kannst du Text teilen (📋), eine Trophäen-Grafik speichern (🖼 PNG), eine Zahl als Signatur anpinnen (📌) oder bei Gold/Legendär eine kurze Gravur (✍) hinterlassen.',
               },
               {
-                badge: 'Rangliste',
-                desc: 'Strenge Sortierung: 1. Anzahl Sonderzahlen → 2. Zeit-Sterne (Eisen → Kupfer → Silber → Gold → Rhodium) → 3. Klicks. Zeigt die Top 50 plus deine eigene Position, deinen nächsten Rivalen (⚔️) und den Wochen-Champion (👑 Woche).',
+                badge: 'Rangliste (Gesamt | Woche)',
+                desc: 'Umschaltbar zwischen der Ewigen Rangliste („Gesamt“) und „Diese Woche“ (fairer Neustart für alle jeden Montag um 00:00 UTC, damit auch neue Spieler sofort um Platz #1 mitkämpfen können!). In beiden Ansichten gilt dieselbe strenge Sortierung: 1. Sonderzahlen → 2. Zeit-Sterne (Eisen → Kupfer → Silber → Gold → Rhodium) → 3. Klicks. Zeigt Top 50 + eigene Position, nächsten Rivalen (⚔️) und Wochen-Champion (👑 Woche).',
               },
               {
                 badge: 'Regelwerk (31)',
@@ -842,6 +849,11 @@
       },
       leaderboard: {
         empty: 'No clicks recorded yet. Be the first!',
+        emptyWeekly: 'No clicks logged this week yet — claim #1!',
+        modeAria: 'Choose leaderboard timeframe',
+        modeAll: 'All-Time',
+        modeWeekly: 'This Week',
+        weekBadge: 'Week {week} · Resets Mon 00:00 UTC',
         rankingRule: 'Strict ranking: 1. Special Numbers · 2. Iron → Copper → Silver → Gold → Rhodium Stars · Showing Top 50 (+ your rank).',
         colRank: '#',
         colPlayer: 'Player',
@@ -851,10 +863,12 @@
         youBadge: 'YOU',
         weeklyChampBadge: 'Week',
         rivalLead: '👑 You hold Rank #1 on the Leaderboard!',
+        rivalLeadWeekly: '👑 You hold Rank #1 for This Week!',
         rivalNeedHof: '⚔️ Rank #{rank} · Only {diff} more special number(s) to pass #{targetRank} ({name})!',
         rivalNeedStar: '⚔️ Rank #{rank} · Tied on special numbers — 1 {star} to pass #{targetRank} ({name})!',
         rivalNeedClicks: '⚔️ Rank #{rank} · Neck-and-neck with #{targetRank} ({name}) — one click decides!',
         outsideTopNote: 'Your current rank outside the Top 50',
+        outsideTopNoteWeekly: 'Your weekly rank outside the Top 50',
         noStarsYet: '—',
       },
       rulesView: {
@@ -1078,8 +1092,8 @@
                 desc: 'Chronological log of special hits (filterable by Bronze, Silver, Gold, Legendary). Click any category chip (ⓘ) for its mathematical explanation. On your own hits you can copy share text (📋), download a trophy card (🖼 PNG), pin a Signature number (📌), or add a short Engraving (✍) on Gold/Legendary hits.',
               },
               {
-                badge: 'Leaderboard',
-                desc: 'Strict ranking order: 1) Special Numbers → 2) Time Stars (Iron → Copper → Silver → Gold → Rhodium) → 3) Clicks. Displays the Top 50 plus your own rank, Next Rival tracker (⚔️), and Weekly Champion (👑 Week).',
+                badge: 'Leaderboard (All-Time | Week)',
+                desc: 'Switch anytime between the eternal "All-Time" board and "This Week" (a fresh start for everyone every Monday at 00:00 UTC so new players always have a fair shot at #1!). Both views use the exact same strict order: 1) Special Numbers → 2) Time Stars (Iron → Copper → Silver → Gold → Rhodium) → 3) Clicks. Includes Top 50 + your own rank, Next Rival tracker (⚔️), and Weekly Champion (👑 Week).',
               },
               {
                 badge: 'Rules (31)',

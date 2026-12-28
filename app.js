@@ -4,7 +4,7 @@
  * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
  */
 
-import { Storage } from './storage.js?v=6';
+import { Storage } from './storage.js?v=7';
 
 const global = window;
 const { I18n, Rules, Extras } = global.ZeroToN;
@@ -22,6 +22,7 @@ const appState = {
   localUser: null,
   activeTab: 'hof',
   hofRarityFilter: 'all',
+  leaderboardMode: 'all',
   counterState: { count: 0, totalHoFCount: 0, totalHoFHasMore: false, liveKpm: 0 },
   hofEntries: [],
   hofTotalLoaded: 0,
@@ -137,6 +138,9 @@ const appState = {
     dom.hofList = document.getElementById('hof-list');
     dom.hofLoadMoreWrap = document.getElementById('hof-load-more-wrap');
     dom.hofLoadMoreBtn = document.getElementById('hof-load-more-btn');
+    dom.lbModeSwitch = document.getElementById('lb-mode-switch');
+    dom.lbModeButtons = Array.from(document.querySelectorAll('#lb-mode-switch [data-lb-mode]'));
+    dom.lbWeekBadge = document.getElementById('lb-week-badge');
     dom.rivalTracker = document.getElementById('rival-tracker');
     dom.leaderboardContainer = document.getElementById('leaderboard-container');
     dom.codexCounter = document.getElementById('codex-counter');
@@ -239,6 +243,9 @@ const appState = {
     dom.playerNameInput.title = I18n.t('header.nameTooltip');
     dom.langSwitch.setAttribute('aria-label', I18n.t('header.langSwitchAria'));
     dom.themePicker.setAttribute('aria-label', I18n.t('header.themeSwitchAria'));
+    if (dom.lbModeSwitch) {
+      dom.lbModeSwitch.setAttribute('aria-label', I18n.t('leaderboard.modeAria'));
+    }
     if (dom.helpOpenBtn) {
       dom.helpOpenBtn.title = I18n.t('header.helpBtnTitle');
     }
@@ -853,15 +860,25 @@ const appState = {
     );
   }
 
+  function getActiveLeaderboardSlice() {
+    if (appState.leaderboardMode === 'weekly' && appState.leaderboardData.weekly) {
+      return appState.leaderboardData.weekly;
+    }
+    return appState.leaderboardData;
+  }
+
   function renderRivalTracker() {
-    const { currentUserStats, nextRival } = appState.leaderboardData;
+    const isWeekly = appState.leaderboardMode === 'weekly';
+    const { currentUserStats, nextRival } = getActiveLeaderboardSlice();
     if (!currentUserStats) {
       dom.rivalTracker.classList.add('hidden');
       return;
     }
 
     if (currentUserStats.rank === 1) {
-      dom.rivalTracker.textContent = I18n.t('leaderboard.rivalLead');
+      dom.rivalTracker.textContent = I18n.t(
+        isWeekly ? 'leaderboard.rivalLeadWeekly' : 'leaderboard.rivalLead'
+      );
       dom.rivalTracker.classList.remove('hidden');
       return;
     }
@@ -909,14 +926,37 @@ const appState = {
   }
 
   function renderLeaderboard() {
+    const isWeekly = appState.leaderboardMode === 'weekly';
+    const slice = getActiveLeaderboardSlice();
+
+    if (dom.lbModeButtons && dom.lbModeButtons.length) {
+      dom.lbModeButtons.forEach((btn) => {
+        const isActive = btn.dataset.lbMode === appState.leaderboardMode;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', String(isActive));
+      });
+    }
+
+    if (dom.lbWeekBadge) {
+      if (isWeekly && slice && slice.weekNumber) {
+        dom.lbWeekBadge.textContent = I18n.t('leaderboard.weekBadge').replace(
+          '{week}',
+          String(slice.weekNumber)
+        );
+        dom.lbWeekBadge.classList.remove('hidden');
+      } else {
+        dom.lbWeekBadge.classList.add('hidden');
+      }
+    }
+
     renderRivalTracker();
-    const { topPlayers, currentUserOutsideTop } = appState.leaderboardData;
+    const { topPlayers, currentUserOutsideTop } = slice;
     dom.leaderboardContainer.innerHTML = '';
 
-    if (!topPlayers.length) {
+    if (!topPlayers || !topPlayers.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.textContent = I18n.t('leaderboard.empty');
+      empty.textContent = I18n.t(isWeekly ? 'leaderboard.emptyWeekly' : 'leaderboard.empty');
       dom.leaderboardContainer.appendChild(empty);
       return;
     }
@@ -948,13 +988,16 @@ const appState = {
       tbody.appendChild(createLeaderboardRow(player, false));
     });
 
-    // If current user is outside Top 100, append separator + their ranked row at the bottom
+    // If current user is outside Top 50, append separator + their ranked row at the bottom
     if (currentUserOutsideTop) {
       const sepRow = document.createElement('tr');
       sepRow.className = 'lb-separator-row';
       const sepCell = document.createElement('td');
       sepCell.colSpan = 5;
-      sepCell.textContent = '··· ' + I18n.t('leaderboard.outsideTopNote') + ' ···';
+      sepCell.textContent =
+        '··· ' +
+        I18n.t(isWeekly ? 'leaderboard.outsideTopNoteWeekly' : 'leaderboard.outsideTopNote') +
+        ' ···';
       sepRow.appendChild(sepCell);
       tbody.appendChild(sepRow);
 
@@ -2715,6 +2758,18 @@ const appState = {
         }
       });
     });
+
+    // Leaderboard timeframe switch (All-Time vs This Week — 0 extra Firebase reads)
+    if (dom.lbModeButtons && dom.lbModeButtons.length) {
+      dom.lbModeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.lbMode === 'weekly' ? 'weekly' : 'all';
+          if (appState.leaderboardMode === mode) return;
+          appState.leaderboardMode = mode;
+          renderLeaderboard();
+        });
+      });
+    }
 
     // Hall of Fame rarity filters (filters cached entries with 0 extra Firebase reads)
     dom.hofFilterButtons.forEach((btn) => {
