@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Impressum und Datenschutzhinweise für ZeroToN – privates, nicht-kommerzielles Hobby-Webprojekt von Marco Fenner (Datenschrauber).">
+  <meta name="author" content="Marco Fenner (Datenschrauber)">
+  <meta name="robots" content="noindex, follow">
+  <link rel="canonical" href="https://fennertech.github.io/zeroton/impressum.html">
+  <title>Impressum &amp; Datenschutz · ZERO TO N</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('zeroton_theme_v1');
+        if (t && ['cyan', 'amber', 'emerald', 'violet', 'light', 'matrix', 'plasma', 'solar', 'rhodium'].indexOf(t) !== -1) {
+          document.documentElement.dataset.theme = t;
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- HEADER -->
+    <header class="site-header">
+      <div class="brand" aria-label="Zero To N">
+        <div class="brand-main-row">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <a href="index.html" style="text-decoration:none;">
+            <div class="brand-title">
+              <span class="brand-word">ZERO</span>
+              <span class="brand-word brand-to">TO</span>
+              <span class="brand-n">N</span>
+            </div>
+          </a>
+        </div>
+        <p class="brand-credit">
+          © 2026 Marco Fenner AKA '<a href="mailto:datenschrauber@gmail.com" class="brand-mail-link">Datenschrauber</a>'
+        </p>
+      </div>
+
+      <div class="header-controls">
+        <div class="theme-picker" role="group" aria-label="Farbschema wählen" id="legal-theme-picker">
+          <button type="button" class="theme-swatch swatch-cyan active" data-theme-choice="cyan" aria-pressed="true" title="Neon Cyan"></button>
+          <button type="button" class="theme-swatch swatch-amber" data-theme-choice="amber" aria-pressed="false" title="Amber Glow"></button>
+          <button type="button" class="theme-swatch swatch-emerald" data-theme-choice="emerald" aria-pressed="false" title="Smaragd"></button>
+          <button type="button" class="theme-swatch swatch-violet" data-theme-choice="violet" aria-pressed="false" title="Ultraviolett"></button>
+          <button type="button" class="theme-swatch swatch-light" data-theme-choice="light" aria-pressed="false" title="Helles Design"></button>
+        </div>
+
+        <div class="lang-switch" role="group" aria-label="Sprache umschalten" id="legal-lang-switch">
+          <button type="button" class="lang-btn" data-lang="de" aria-pressed="true">DE</button>
+          <span class="lang-sep" aria-hidden="true">|</span>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+        </div>
+
+        <a href="index.html" class="legal-back-btn" data-legal="back">← ZURÜCK ZU ZERO TO N</a>
+      </div>
+    </header>
+
+    <!-- MAIN LEGAL CONTENT -->
+    <main class="legal-main">
+      <section class="legal-hero">
+        <div class="legal-kicker">ZERO TO N</div>
+        <h1 class="legal-heading" data-legal="heading">IMPRESSUM &amp; DATENSCHUTZ</h1>
+        <p class="legal-subtitle" data-legal="subtitle">
+          Rechtliche Hinweise für dieses private, nicht-kommerzielle Hobby-Projekt.
+        </p>
+      </section>
+
+      <!-- 1. IMPRESSUM -->
+      <section class="legal-card" id="impressum">
+        <h2 data-legal="sec1_title">1. IMPRESSUM (ANGABEN GEMÄSS § 5 DDG)</h2>
+        <p data-legal="hobby_note"></p>
+
+        <div class="legal-box">
+          <span class="legal-label" data-legal="operator_label">Verantwortlicher Betreiber:</span>
+          Marco Fenner<br>
+          Wiardastraße 19<br>
+          D-26603 Aurich, <span data-legal="country">Deutschland</span>
+        </div>
+
+        <div class="legal-box">
+          <span class="legal-label" data-legal="contact_label">Kontakt:</span>
+          E-Mail: <a href="mailto:datenschrauber@gmail.com" class="legal-ext-link">datenschrauber@gmail.com</a>
+        </div>
+
+        <div class="legal-box">
+          <span class="legal-label" data-legal="msv_label">Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV:</span>
+          Marco Fenner <span data-legal="same_addr">(Anschrift wie oben)</span>
+        </div>
+      </section>
+
+      <!-- 2. HAFTUNG & URHEBERRECHT -->
+      <section class="legal-card" id="haftung">
+        <h2 data-legal="sec2_title">2. HAFTUNGSAUSSCHLUSS &amp; URHEBERRECHT</h2>
+        <p data-legal="liability_p1"></p>
+        <p data-legal="liability_p2"></p>
+      </section>
+
+      <!-- 3. DATENSCHUTZ -->
+      <section class="legal-card" id="datenschutz">
+        <h2 data-legal="sec3_title">3. DATENSCHUTZHINWEISE (DSGVO &amp; TDDDG)</h2>
+        <p data-legal="priv_p1"></p>
+
+        <h3 data-legal="priv_storage_h">Lokale Datenspeicherung im Browser (localStorage)</h3>
+        <p data-legal="priv_storage_p"></p>
+
+        <h3 data-legal="priv_firebase_h">Gemeinsamer Spielstand (Firebase Realtime Database)</h3>
+        <p data-legal="priv_firebase_p"></p>
+
+        <h3 data-legal="priv_counter_h">Besucherzähler</h3>
+        <p data-legal="priv_counter_p1"></p>
+        <p data-legal="priv_counter_p2"></p>
+        <p>
+          <a
+            href="https://www.besucherzaehler-kostenlos.de/datenschutz-counter/"
+            class="legal-ext-link"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-legal="priv_counter_link"
+          >https://www.besucherzaehler-kostenlos.de/datenschutz-counter/ ↗</a>
+        </p>
+        <p data-legal="priv_counter_p3"></p>
+
+        <div class="legal-box" id="legal-consent-box">
+          <span class="legal-label" data-legal="consent_ctrl_label">Datenschutzeinstellungen (Besucherzähler):</span>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:6px;">
+            <span id="legal-consent-status"></span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="legal-vc-revoke" class="dev-btn dev-btn-subtle" data-legal="consent_revoke_btn">Nur notwendige (Widerrufen)</button>
+              <button type="button" id="legal-vc-allow" class="dev-btn" data-legal="consent_allow_btn">Besucherzähler erlauben</button>
+            </div>
+          </div>
+        </div>
+
+        <h3 data-legal="priv_youtube_h">Verlinkung zu externen Plattformen (YouTube)</h3>
+        <p data-legal="priv_youtube_p"></p>
+
+        <h3 data-legal="priv_fonts_h">Web-Schriftarten (Google Fonts)</h3>
+        <p data-legal="priv_fonts_p"></p>
+
+        <h3 data-legal="priv_hosting_h">Hosting über GitHub Pages &amp; Server-Logfiles</h3>
+        <p data-legal="priv_hosting_p"></p>
+        <p>
+          <a
+            href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement"
+            class="legal-ext-link"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-legal="github_link"
+          >Datenschutzerklärung von GitHub (externer Link) ↗</a>
+        </p>
+
+        <h3 data-legal="priv_rights_h">Deine Rechte</h3>
+        <p data-legal="priv_rights_p"></p>
+      </section>
+
+      <div class="legal-bottom-bar">
+        <span class="footer-tagline">ZERO TO N · © 2026 Marco Fenner</span>
+        <a href="index.html" class="legal-back-btn" data-legal="back">← ZURÜCK ZU ZERO TO N</a>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var LANG_KEY = 'zeroton_lang_v1';
+      var THEME_KEY = 'zeroton_theme_v1';
+      var CONSENT_V2_KEY = 'zeroton_consent_v2';
+      var CONSENT_TS_KEY = 'zeroton_consent_timestamp_v1';
+      var VALID_THEMES = ['cyan', 'amber', 'emerald', 'violet', 'light', 'matrix', 'plasma', 'solar', 'rhodium'];
+
+      var copy = {
+        de: {
+          page_title: 'Impressum & Datenschutz · ZERO TO N',
+          back: '← ZURÜCK ZU ZERO TO N',
+          heading: 'IMPRESSUM & DATENSCHUTZ',
+          subtitle: 'Rechtliche Hinweise für dieses private, nicht-kommerzielle Hobby-Projekt.',
+          sec1_title: '1. IMPRESSUM (ANGABEN GEMÄSS § 5 DDG)',
+          hobby_note:
+            'ZeroToN ist ein rein privates, hobbymäßig und nicht-kommerziell betriebenes Webprojekt ohne Gewinnerzielungsabsicht oder kostenpflichtige Angebote.',
+          operator_label: 'Verantwortlicher Betreiber:',
+          country: 'Deutschland',
+          contact_label: 'Kontakt:',
+          msv_label: 'Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV:',
+          same_addr: '(Anschrift wie oben)',
+          sec2_title: '2. HAFTUNGSAUSSCHLUSS & URHEBERRECHT',
+          liability_p1:
+            'Die Inhalte von ZeroToN wurden mit größter Sorgfalt erstellt. Für die Richtigkeit, Vollständigkeit, dauerhafte Verfügbarkeit oder Aktualität der Inhalte und Spielstände wird jedoch keine Gewähr übernommen.',
+          liability_p2:
+            'Diese Website enthält Verlinkungen zu externen Websites Dritter (z. B. YouTube und GitHub), auf deren Inhalte kein Einfluss besteht. Für die Inhalte der verlinkten Seiten ist stets der jeweilige Anbieter oder Betreiber verantwortlich. Alle selbst erstellten Inhalte, Grafiken und Quelltexte unterliegen dem deutschen Urheberrecht.',
+          sec3_title: '3. DATENSCHUTZHINWEISE (DSGVO & TDDDG)',
+          priv_p1:
+            'Der Schutz deiner Daten ist uns wichtig. ZeroToN kommt vollständig ohne Benutzerkonten, Passwörter, E-Mail-Registrierung oder Werbe-Tracker aus.',
+          priv_storage_h: 'Lokale Datenspeicherung im Browser (localStorage)',
+          priv_storage_p:
+            'Um den Spielbetrieb und deine persönlichen Einstellungen zu ermöglichen, speichert ZeroToN Daten lokal im localStorage deines Browsers: eine zufällig erzeugte anonyme Spieler-ID, deinen frei gewählten Spielernamen, Sprachauswahl (DE/EN), Farbschema (Theme), Ton- und Effekt-Einstellungen, den Zeitstempel deiner Datenschutzauswahl sowie deinen persönlichen Fortschritt (31er-Kodex, Tages-Aufgaben, Tages-Serie, Glückszahl, 24h-Aktivitätszyklus für Zeit-Sterne). Rechtsgrundlage ist § 25 Abs. 2 Nr. 2 TDDDG (technisch erforderlich für den ausdrücklich gewünschten Dienst). Du kannst diese Daten jederzeit über die Browser-Einstellungen löschen.',
+          priv_firebase_h: 'Gemeinsamer Spielstand (Firebase Realtime Database)',
+          priv_firebase_p:
+            'Damit alle Spieler weltweit denselben globalen Zähler, dieselbe Ruhmeshalle und dieselbe Rangliste nutzen können, speichert ZeroToN den globalen Zählerstand, die zufällige anonyme Spieler-ID, deinen frei gewählten Wunschnamen (ohne E-Mail oder Passwort), deine Klick- und Stern-Zahlen sowie deine Ruhmeshallen-Einträge in einer Firebase Realtime Database (Google Ireland Limited / Google LLC, Serverstandort EU / europe-west1). Rechtsgrundlage ist Art. 6 Abs. 1 lit. b bzw. lit. f DSGVO (Bereitstellung der ausdrücklich genutzten Spielfunktion). Bei Inaktivität oder Tab-Wechsel trennt die Seite die Live-Verbindung automatisch (Standby-Modus).',
+          priv_counter_h: 'Besucherzähler (Fennertech-Besucher)',
+          priv_counter_p1:
+            'Wir nutzen mit Ihrer freiwilligen Einwilligung den Besucherzähler von Georg Hartmann / convertingpeople.de, Keplerstraße 4, 69214 Eppelheim, Deutschland, E-Mail: info@convertingpeople.de (besucherzaehler-kostenlos.de), um die gemeinsame Anzahl der Besuche auf unseren Hobby-Projekten unter fennertech.github.io zu erfassen. Beim Laden wird eine Verbindung zum Server des Anbieters hergestellt. Dabei werden insbesondere die IP-Adresse, der Aufrufzeitpunkt, technische HTTP-Anfrageinformationen (z. B. Browserkennung) und die Zähler-ID verarbeitet. Die Browserkennung wird zur Erkennung offensichtlicher automatisierter Aufrufe geprüft. Aus der IP-Adresse wird eine mit einem geheimen Schlüssel erzeugte, zählerspezifische pseudonyme Kennung (HMAC) gebildet, um Mehrfachzählungen innerhalb von 30 Minuten zu vermeiden. Abgelaufene Kennungen werden jede Minute bereinigt. Der Zähler speichert keine vollständigen IP-Adressen zu Zählzwecken und verwendet keine eigenen Cookies, Local Storage oder Session Storage.',
+          priv_counter_p2:
+            'Die längerfristig geführten Zählerstände bestehen aus zusammengefassten Zählwerten. Zur technischen Absicherung und Fehlerbehebung können Fehlerprotokolle IP-Adressen sowie Anfrageinformationen enthalten. Die Zugriffs- und Fehlerprotokolle unterliegen einer Aufbewahrungsfrist von 14 Tagen mit täglicher Bereinigung. Der Dienst wird nach Angaben des Anbieters bei Hetzner in Nürnberg, Deutschland, betrieben. Weitere Informationen zur Verarbeitung, zum Anbieter und zu den Speicherfristen finden Sie unter:',
+          priv_counter_link: 'https://www.besucherzaehler-kostenlos.de/datenschutz-counter/ ↗',
+          priv_counter_p3:
+            'Die Einbindung erfolgt erst nach Ihrer Einwilligung (Art. 6 Abs. 1 lit. a DSGVO und, soweit einschlägig, § 25 Abs. 1 TDDDG). Sie können Ihre Einwilligung jederzeit über die Datenschutzeinstellungen unserer Website mit Wirkung für die Zukunft widerrufen. Die Rechtmäßigkeit der vorherigen Verarbeitung bleibt unberührt.',
+          consent_ctrl_label: 'Datenschutzeinstellungen (Besucherzähler):',
+          consent_status_on: 'Aktueller Status: Aktiviert (freiwillige Einwilligung erteilt)',
+          consent_status_off: 'Aktueller Status: Deaktiviert (nur technisch notwendige Speicherung)',
+          consent_revoke_btn: 'Nur notwendige (Widerrufen)',
+          consent_allow_btn: 'Besucherzähler erlauben',
+          priv_youtube_h: 'Verlinkung zu externen Plattformen (YouTube)',
+          priv_youtube_p:
+            'Die Grafik zum YouTube-Kanal „Datenschrauber“ ist lokal eingebunden und lediglich als normaler externer Link umgesetzt. Beim bloßen Aufruf von ZeroToN werden keinerlei YouTube-Skripte oder Cookies geladen. Erst wenn du den Link aktiv anklickst, verlässt du ZeroToN und es gelten die Datenschutzbestimmungen von YouTube / Google.',
+          priv_fonts_h: 'Web-Schriftarten (Google Fonts)',
+          priv_fonts_p:
+            'Für eine einheitliche und gut lesbare Darstellung lädt diese Seite die Schriftarten „Inter“ und „JetBrains Mono“ über Google Fonts. Dabei wird deine IP-Adresse technisch bedingt an Server von Google übermittelt.',
+          priv_hosting_h: 'Hosting über GitHub Pages & Server-Logfiles',
+          priv_hosting_p:
+            'Wenn diese Website über GitHub Pages (GitHub Inc., USA) bereitgestellt wird, verarbeitet der Hosting-Anbieter beim Abruf technisch notwendige Server-Logdaten (z. B. IP-Adresse, Zeitpunkt des Abrufs, Browsertyp) zur Auslieferung und Absicherung des Betriebs (Art. 6 Abs. 1 lit. f DSGVO).',
+          github_link: 'Datenschutzerklärung von GitHub (externer Link) ↗',
+          priv_rights_h: 'Deine Rechte',
+          priv_rights_p:
+            'Du hast im Rahmen der DSGVO jederzeit das Recht auf Auskunft über dich betreffende personenbezogene Daten sowie auf Berichtigung, Löschung, Einschränkung der Verarbeitung und Widerspruch (Art. 15–21 DSGVO) sowie ein Beschwerderecht bei einer zuständigen Datenschutz-Aufsichtsbehörde. Bei Fragen genügt eine E-Mail an die oben angegebene Kontaktadresse.',
+        },
+        en: {
+          page_title: 'Legal Notice & Privacy · ZERO TO N',
+          back: '← BACK TO ZERO TO N',
+          heading: 'LEGAL NOTICE & PRIVACY',
+          subtitle: 'Legal information for this private, non-commercial hobby web project.',
+          sec1_title: '1. LEGAL NOTICE (ACCORDING TO § 5 DDG)',
+          hobby_note:
+            'ZeroToN is a strictly private, non-commercial hobby web project operated without profit intent or paid services.',
+          operator_label: 'Responsible Operator:',
+          country: 'Germany',
+          contact_label: 'Contact:',
+          msv_label: 'Responsible for Content (§ 18 (2) MStV):',
+          same_addr: '(address as above)',
+          sec2_title: '2. DISCLAIMER & COPYRIGHT',
+          liability_p1:
+            'The contents of ZeroToN have been created with great care. However, no guarantee is assumed for the accuracy, completeness, continuous availability, or timeliness of contents and game progress.',
+          liability_p2:
+            'This website contains links to external third-party websites (such as YouTube and GitHub) whose contents are beyond our control. The respective provider or operator is always responsible for the contents of linked pages. All original content, graphics, and source code are protected under applicable copyright law.',
+          sec3_title: '3. PRIVACY POLICY (GDPR & TDDDG)',
+          priv_p1:
+            'Protecting your privacy matters. ZeroToN operates completely without user accounts, passwords, email sign-up, or third-party advertising trackers.',
+          priv_storage_h: 'Local Browser Storage (localStorage)',
+          priv_storage_p:
+            'To run the game and remember your preferences, ZeroToN stores data locally in your browser’s localStorage: a randomly generated anonymous player ID, your chosen display name, language preference (DE/EN), selected color theme, audio and visual effect preferences, your privacy choice timestamp, and your personal progress (31-rule codex, daily quests, daily streak, lucky number, 24h Time Stars cycle). Legal basis is § 25 (2) No. 2 TDDDG (strictly necessary for the requested service). You can clear this data at any time in your browser settings.',
+          priv_firebase_h: 'Shared Game State (Firebase Realtime Database)',
+          priv_firebase_p:
+            'To allow players worldwide to share the same global counter, Hall of Fame, and Leaderboard, ZeroToN stores the global counter value, your random anonymous player ID, your chosen display name (no email or password), your click and Time Star counts, and your Hall of Fame entries in a Firebase Realtime Database (Google Ireland Limited / Google LLC, EU region europe-west1). Legal basis is Art. 6 (1)(b) / (f) GDPR (providing the requested online game functionality). When inactive or switching tabs, the live connection automatically enters standby mode.',
+          priv_counter_h: 'Visitor Counter (Fennertech Visitors)',
+          priv_counter_p1:
+            'With your voluntary consent, we use the visitor counter provided by Georg Hartmann / convertingpeople.de, Keplerstraße 4, 69214 Eppelheim, Germany, email: info@convertingpeople.de (besucherzaehler-kostenlos.de), to count combined visits across our hobby projects under fennertech.github.io. When loaded, a connection to the provider’s server is established, processing in particular your IP address, access timestamp, technical HTTP request details (such as browser user-agent), and the counter ID. The user-agent is checked to detect obvious automated requests. A secret-keyed, counter-specific pseudonymous identifier (HMAC) is generated from the IP address to prevent duplicate counts within 30 minutes; expired identifiers are purged every minute. The counter does not store full IP addresses for counting purposes and does not use its own cookies, localStorage, or sessionStorage.',
+          priv_counter_p2:
+            'Long-term counter statistics consist solely of aggregated counts. For technical security and troubleshooting, error logs may contain IP addresses and request details. Access and error logs are retained for 14 days with daily purging. According to the provider, the service is hosted at Hetzner in Nuremberg, Germany. Further details on processing, the provider, and retention periods are available at:',
+          priv_counter_link: 'https://www.besucherzaehler-kostenlos.de/datenschutz-counter/ ↗',
+          priv_counter_p3:
+            'Integration takes place only after your consent (Art. 6 (1)(a) GDPR and, where applicable, § 25 (1) TDDDG). You may revoke your consent at any time via the Privacy Settings on our website with effect for the future, without affecting the lawfulness of prior processing.',
+          consent_ctrl_label: 'Privacy Settings (Visitor Counter):',
+          consent_status_on: 'Current status: Enabled (voluntary consent granted)',
+          consent_status_off: 'Current status: Disabled (essential storage only)',
+          consent_revoke_btn: 'Essential Only (Revoke)',
+          consent_allow_btn: 'Enable Visitor Counter',
+          priv_youtube_h: 'External Platform Links (YouTube)',
+          priv_youtube_p:
+            'The banner for the "Datenschrauber" YouTube channel is hosted locally as a plain static image link. Simply visiting ZeroToN does not load any YouTube embeds, scripts, or cookies. Only when you actively click the link do you leave ZeroToN and become subject to YouTube / Google’s privacy policy.',
+          priv_fonts_h: 'Web Fonts (Google Fonts)',
+          priv_fonts_p:
+            'For crisp, consistent typography, this page loads the "Inter" and "JetBrains Mono" fonts via Google Fonts, which technically transmits your IP address to Google’s servers.',
+          priv_hosting_h: 'Hosting via GitHub Pages & Server Log Files',
+          priv_hosting_p:
+            'When served via GitHub Pages (GitHub Inc., USA), the hosting provider processes technically required server log data (e.g., IP address, request timestamp, browser type) to deliver and secure the service (Art. 6 (1)(f) GDPR).',
+          github_link: 'GitHub Privacy Statement (external link) ↗',
+          priv_rights_h: 'Your Rights',
+          priv_rights_p:
+            'Under the GDPR, you have the right to access, rectify, erase, restrict processing of, or object to processing of your personal data (Art. 15–21 GDPR), as well as the right to lodge a complaint with a supervisory authority. For any questions, simply send an email to the contact address listed above.',
+        },
+      };
+
+      function getLang() {
+        try {
+          var saved = localStorage.getItem(LANG_KEY);
+          if (saved === 'de' || saved === 'en') return saved;
+        } catch (e) {}
+        var nav = (navigator.language || 'en').toLowerCase();
+        return nav.indexOf('de') === 0 ? 'de' : 'en';
+      }
+
+      function applyLang(lang) {
+        var code = lang === 'de' ? 'de' : 'en';
+        try {
+          localStorage.setItem(LANG_KEY, code);
+        } catch (e) {}
+        document.documentElement.lang = code;
+        var dict = copy[code];
+        document.title = dict.page_title;
+
+        var nodes = document.querySelectorAll('[data-legal]');
+        for (var i = 0; i < nodes.length; i++) {
+          var key = nodes[i].getAttribute('data-legal');
+          if (dict[key]) nodes[i].textContent = dict[key];
+        }
+
+        var langBtns = document.querySelectorAll('#legal-lang-switch .lang-btn');
+        for (var j = 0; j < langBtns.length; j++) {
+          var isActive = langBtns[j].getAttribute('data-lang') === code;
+          langBtns[j].classList.toggle('active', isActive);
+          langBtns[j].setAttribute('aria-pressed', String(isActive));
+        }
+
+        renderConsentStatus(code);
+      }
+
+      function readConsentAllowed() {
+        try {
+          var raw = localStorage.getItem(CONSENT_V2_KEY);
+          if (!raw) return false;
+          var parsed = JSON.parse(raw);
+          return Boolean(parsed && parsed.visitorCounter);
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function saveConsentAllowed(allow) {
+        var nowIso = new Date().toISOString();
+        try {
+          localStorage.setItem(
+            CONSENT_V2_KEY,
+            JSON.stringify({ version: 2, necessary: true, visitorCounter: Boolean(allow), timestamp: nowIso })
+          );
+          localStorage.setItem(CONSENT_TS_KEY, nowIso);
+        } catch (e) {}
+        renderConsentStatus(document.documentElement.lang || 'de');
+      }
+
+      function renderConsentStatus(lang) {
+        var el = document.getElementById('legal-consent-status');
+        if (!el) return;
+        var dict = copy[lang === 'en' ? 'en' : 'de'];
+        el.textContent = readConsentAllowed() ? dict.consent_status_on : dict.consent_status_off;
+      }
+
+      function applyTheme(theme) {
+        var normalized = VALID_THEMES.indexOf(theme) !== -1 ? theme : 'cyan';
+        try {
+          localStorage.setItem(THEME_KEY, normalized);
+        } catch (e) {}
+        document.documentElement.dataset.theme = normalized;
+
+        var swatches = document.querySelectorAll('#legal-theme-picker .theme-swatch');
+        for (var i = 0; i < swatches.length; i++) {
+          var isActive = swatches[i].getAttribute('data-theme-choice') === normalized;
+          swatches[i].classList.toggle('active', isActive);
+          swatches[i].setAttribute('aria-pressed', String(isActive));
+        }
+      }
+
+      // Initialize
+      applyLang(getLang());
+      var savedTheme = 'cyan';
+      try {
+        savedTheme = localStorage.getItem(THEME_KEY) || 'cyan';
+      } catch (e) {}
+      applyTheme(savedTheme);
+
+      // Listeners
+      var langBtns = document.querySelectorAll('#legal-lang-switch .lang-btn');
+      for (var i = 0; i < langBtns.length; i++) {
+        langBtns[i].addEventListener('click', function () {
+          applyLang(this.getAttribute('data-lang'));
+        });
+      }
+
+      var swatches = document.querySelectorAll('#legal-theme-picker .theme-swatch');
+      for (var j = 0; j < swatches.length; j++) {
+        swatches[j].addEventListener('click', function () {
+          applyTheme(this.getAttribute('data-theme-choice'));
+        });
+      }
+
+      var revokeBtn = document.getElementById('legal-vc-revoke');
+      var allowBtn = document.getElementById('legal-vc-allow');
+      if (revokeBtn) {
+        revokeBtn.addEventListener('click', function () {
+          saveConsentAllowed(false);
+        });
+      }
+      if (allowBtn) {
+        allowBtn.addEventListener('click', function () {
+          saveConsentAllowed(true);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,2682 @@
+/**
+ * ZeroToN — Application Controller (Firebase Realtime Database Edition)
+ * Handles live /state/c streaming, 20s list caching, automatic standby mode,
+ * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
+ */
+
+import { Storage } from './storage.js';
+
+const global = window;
+const { I18n, Rules, Extras } = global.ZeroToN;
+
+const RING_CIRCUMFERENCE = 2 * Math.PI * 15; // r=15 -> ~94.2478
+const STAR_RING_CIRCUMFERENCE = 2 * Math.PI * 21; // r=21 -> ~131.9469
+const IDLE_STANDBY_MS = 3 * 60 * 1000; // 3 minutes inactivity -> goOffline(db)
+const STAR_SVG_PATH =
+  'M12 2.2l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.1l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.2z';
+const VISITOR_COUNTER_SRC =
+  'https://www.besucherzaehler-kostenlos.de/js/counter.js.php?count=1&id=fennertech.github.io&start=0&design=6&token=69404b7a8e27577868db76242c40616d0d55bea371ca4db2cb18e8881a21db19';
+const VISITOR_COUNTER_SCRIPT_ID = 'zeroton-visitor-counter-script';
+
+const appState = {
+  localUser: null,
+  activeTab: 'hof',
+  hofRarityFilter: 'all',
+  counterState: { count: 0, totalHoFCount: 0, liveKpm: 0 },
+  hofEntries: [],
+  hofTotalLoaded: 0,
+  hofHasMore: false,
+  hofLoadingMore: false,
+  leaderboardData: {
+    topPlayers: [],
+    totalPlayers: 0,
+    currentUserStats: null,
+    nextRival: null,
+    currentUserOutsideTop: null,
+  },
+  highlights: {
+    comboRecord: null,
+    weeklyBestHit: null,
+    weeklyChampionUserId: null,
+  },
+  playerProgress: null,
+  pendingActiveTimeMs: 0,
+  lastActivePersistAt: Date.now(),
+  cooldown: {
+    endTime: 0,
+    totalMs: 0,
+    isCelebration: false,
+    rafId: null,
+  },
+  activityCycle: null,
+  runtimeLastTickAt: Date.now(),
+  lastCyclePersistAt: 0,
+  activityIntervalId: null,
+  idleTimerId: null,
+  counterUnsubscribe: null,
+  soundEnabled: true,
+  fxEnabled: true,
+  lastCountdownBeepKey: null,
+  currentTheme: 'cyan',
+  activeCelebration: null,
+  activeRuleInfo: null,
+  infoToastTimer: null,
+  nameSavedBadgeTimer: null,
+  clickBusy: false,
+  starCatchBusy: false,
+};
+
+  // Cached DOM references
+  const dom = {};
+
+  function cacheDom() {
+    dom.nameControl = document.getElementById('name-control');
+    dom.playerNameInput = document.getElementById('player-name-input');
+    dom.nameSavedIndicator = document.getElementById('name-saved-indicator');
+    dom.nameHintPopover = document.getElementById('name-hint-popover');
+    dom.nameHintClose = document.getElementById('name-hint-close');
+    dom.themePicker = document.getElementById('theme-picker');
+    dom.themeSwatches = Array.from(document.querySelectorAll('.theme-swatch'));
+    dom.langSwitch = document.getElementById('lang-switch');
+    dom.langButtons = Array.from(document.querySelectorAll('.lang-btn'));
+
+    dom.chronosBezel = document.getElementById('chronos-bezel');
+    dom.globalCounter = document.getElementById('global-counter');
+    dom.counterWords = document.getElementById('counter-words');
+    dom.activityClock = document.getElementById('activity-clock');
+    dom.streakPill = document.getElementById('streak-pill');
+    dom.streakPillValue = document.getElementById('streak-pill-value');
+    dom.tempoPill = document.getElementById('tempo-pill');
+    dom.tempoPillValue = document.getElementById('tempo-pill-value');
+    dom.eventPill = document.getElementById('event-pill');
+    dom.eventPillIcon = document.getElementById('event-pill-icon');
+    dom.eventPillName = document.getElementById('event-pill-name');
+    dom.radarBanner = document.getElementById('radar-banner');
+    dom.radarText = document.getElementById('radar-text');
+    dom.chronosStarDock = document.getElementById('chronos-star-dock');
+    dom.chronosStarBtn = document.getElementById('chronos-star-btn');
+    dom.starRingProgress = document.getElementById('star-ring-progress');
+    dom.chronosStarName = document.getElementById('chronos-star-name');
+    dom.chronosStarCountdown = document.getElementById('chronos-star-countdown');
+    dom.fxToggleBtn = document.getElementById('fx-toggle-btn');
+    dom.fxToggleIcon = document.getElementById('fx-toggle-icon');
+    dom.fxToggleText = document.getElementById('fx-toggle-text');
+    dom.soundToggleBtn = document.getElementById('sound-toggle-btn');
+    dom.soundToggleIcon = document.getElementById('sound-toggle-icon');
+    dom.soundToggleText = document.getElementById('sound-toggle-text');
+    dom.starScheduleGrid = document.getElementById('star-schedule-grid');
+    dom.starSlots = Object.create(null);
+
+    dom.statUserClicks = document.getElementById('stat-user-clicks');
+    dom.statUserHits = document.getElementById('stat-user-hits');
+    dom.statTotalHof = document.getElementById('stat-total-hof');
+    dom.standbyBanner = document.getElementById('standby-banner');
+
+    dom.clickBtn = document.getElementById('click-btn');
+    dom.clickBtnLabel = document.getElementById('click-btn-label');
+    dom.clickBtnSub = document.getElementById('click-btn-sub');
+    dom.btnRingProgress = document.getElementById('btn-ring-progress');
+    dom.btnProgressBar = document.getElementById('btn-progress-bar');
+
+    dom.tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
+    dom.tabPanels = {
+      hof: document.getElementById('panel-hof'),
+      leaderboard: document.getElementById('panel-leaderboard'),
+      rules: document.getElementById('panel-rules'),
+      progress: document.getElementById('panel-progress'),
+    };
+    dom.tabCountHof = document.getElementById('tab-count-hof');
+    dom.tabCountPlayers = document.getElementById('tab-count-players');
+    dom.tabCountCodex = document.getElementById('tab-count-codex');
+    dom.tabCountQuests = document.getElementById('tab-count-quests');
+
+    dom.hofHighlights = document.getElementById('hof-highlights');
+    dom.hofFilterButtons = Array.from(document.querySelectorAll('#hof-filters .filter-pill'));
+    dom.hofList = document.getElementById('hof-list');
+    dom.hofLoadMoreWrap = document.getElementById('hof-load-more-wrap');
+    dom.hofLoadMoreBtn = document.getElementById('hof-load-more-btn');
+    dom.rivalTracker = document.getElementById('rival-tracker');
+    dom.leaderboardContainer = document.getElementById('leaderboard-container');
+    dom.codexCounter = document.getElementById('codex-counter');
+    dom.codexFill = document.getElementById('codex-fill');
+    dom.rulesGrid = document.getElementById('rules-grid');
+
+    dom.seasonalEventBlock = document.getElementById('seasonal-event-block');
+    dom.seasonalEventCard = document.getElementById('seasonal-event-card');
+    dom.questsCompletedTotal = document.getElementById('quests-completed-total');
+    dom.dailyQuestsGrid = document.getElementById('daily-quests-grid');
+    dom.luckyHitsTotal = document.getElementById('lucky-hits-total');
+    dom.luckyNumberBox = document.getElementById('lucky-number-box');
+    dom.personalStatsGrid = document.getElementById('personal-stats-grid');
+    dom.worldErasList = document.getElementById('world-eras-list');
+    dom.backupCopyBtn = document.getElementById('backup-copy-btn');
+    dom.backupDownloadBtn = document.getElementById('backup-download-btn');
+    dom.backupImportInput = document.getElementById('backup-import-input');
+    dom.backupImportBtn = document.getElementById('backup-import-btn');
+
+    dom.celebrationToast = document.getElementById('celebration-toast');
+    dom.celebrationRarityBadge = document.getElementById('celebration-rarity-badge');
+    dom.celebrationComboBadge = document.getElementById('celebration-combo-badge');
+    dom.celebrationClose = document.getElementById('celebration-close');
+    dom.celebrationNumber = document.getElementById('celebration-number');
+    dom.celebrationRules = document.getElementById('celebration-rules');
+    dom.celebrationNote = document.getElementById('celebration-note');
+    dom.celebrationShareText = document.getElementById('celebration-share-text');
+    dom.celebrationSharePng = document.getElementById('celebration-share-png');
+    dom.celebrationEngraveBtn = document.getElementById('celebration-engrave-btn');
+    dom.celebrationCountdownText = document.getElementById('celebration-countdown-text');
+    dom.celebrationBarFill = document.getElementById('celebration-bar-fill');
+
+    dom.infoToast = document.getElementById('info-toast');
+    dom.infoToastTitle = document.getElementById('info-toast-title');
+    dom.infoToastBody = document.getElementById('info-toast-body');
+
+    dom.consentBanner = document.getElementById('consent-banner');
+    dom.consentAcceptBtn = document.getElementById('consent-accept-btn');
+    dom.consentEssentialBtn = document.getElementById('consent-essential-btn');
+    dom.privacySettingsBtn = document.getElementById('privacy-settings-btn');
+    dom.visitorCounterBar = document.getElementById('visitor-counter-bar');
+    dom.vcLiveFields = document.getElementById('vc-live-fields');
+    dom.vcLocalNote = document.getElementById('vc-local-note');
+    dom.promoBannerImg = document.getElementById('promo-banner-img');
+
+    dom.ruleInfoModal = document.getElementById('rule-info-modal');
+    dom.ruleModalId = document.getElementById('rule-modal-id');
+    dom.ruleModalRarity = document.getElementById('rule-modal-rarity');
+    dom.ruleModalTitle = document.getElementById('rule-modal-title');
+    dom.ruleModalHitContext = document.getElementById('rule-modal-hit-context');
+    dom.ruleModalHitNumber = document.getElementById('rule-modal-hit-number');
+    dom.ruleModalExplain = document.getElementById('rule-modal-explain');
+    dom.ruleModalExamples = document.getElementById('rule-modal-examples');
+    dom.ruleModalClose = document.getElementById('rule-modal-close');
+  }
+
+  function getActiveActor() {
+    return appState.localUser;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Translation & Full UI Refresh
+  // ---------------------------------------------------------------------------
+
+  function applyStaticTranslations() {
+    document.title = I18n.t('meta.title');
+
+    const elements = document.querySelectorAll('[data-i18n]');
+    for (let i = 0; i < elements.length; i++) {
+      const el = elements[i];
+      const key = el.getAttribute('data-i18n');
+      el.textContent = I18n.t(key);
+    }
+
+    dom.playerNameInput.placeholder = I18n.t('header.namePlaceholder');
+    dom.playerNameInput.title = I18n.t('header.nameTooltip');
+    dom.langSwitch.setAttribute('aria-label', I18n.t('header.langSwitchAria'));
+    dom.themePicker.setAttribute('aria-label', I18n.t('header.themeSwitchAria'));
+    dom.celebrationClose.setAttribute('aria-label', I18n.t('celebration.close'));
+    dom.ruleModalClose.setAttribute('aria-label', I18n.t('ruleInfo.close'));
+    dom.soundToggleBtn.title = I18n.t('stars.soundToggleTitle');
+    dom.fxToggleBtn.title = I18n.t('stars.fxToggleTitle');
+    if (dom.backupImportInput) {
+      dom.backupImportInput.placeholder = I18n.t('progressView.backupImportPlaceholder');
+    }
+    if (dom.promoBannerImg) {
+      dom.promoBannerImg.alt = I18n.t('promo.imgAlt');
+    }
+
+    // Update theme swatch localized labels (including unlock requirement for locked prestige themes)
+    syncThemeSwatchTooltips();
+
+    updateSoundToggleUI();
+    updateFxToggleUI();
+
+    // Update active state on language buttons
+    const lang = I18n.getLanguage();
+    dom.langButtons.forEach((btn) => {
+      const isCurrent = btn.dataset.lang === lang;
+      btn.classList.toggle('active', isCurrent);
+      btn.setAttribute('aria-pressed', String(isCurrent));
+    });
+  }
+
+  function renderWordsWithSoftBreaks(container, wordsText) {
+    container.textContent = '';
+    if (!wordsText) return;
+    // Allow clean natural breaks after "tausend" / "hundert" on narrow screens without adding visible chars
+    const parts = wordsText.split(/(tausend|hundert)/g);
+    for (let i = 0; i < parts.length; i++) {
+      const segment = parts[i];
+      if (!segment) continue;
+      container.appendChild(document.createTextNode(segment));
+      if ((segment === 'tausend' || segment === 'hundert') && i < parts.length - 1) {
+        container.appendChild(document.createElement('wbr'));
+      }
+    }
+  }
+
+  function renderCounterAndStats() {
+    const state = appState.counterState;
+    if (!state) return;
+
+    dom.globalCounter.textContent = I18n.formatNumber(state.count);
+    renderWordsWithSoftBreaks(dom.counterWords, I18n.numberToWords(state.count));
+    dom.statTotalHof.textContent = I18n.formatNumber(state.totalHoFCount);
+    dom.tabCountHof.textContent = I18n.formatNumber(state.totalHoFCount);
+    dom.tabCountPlayers.textContent = I18n.formatNumber(appState.leaderboardData.totalPlayers);
+
+    // Current local user's stats (prefer cloud leaderboard stats, fall back to local progress)
+    const localStats = appState.leaderboardData.currentUserStats;
+    const prog = appState.playerProgress;
+    const userClicks = localStats ? localStats.clicks : prog ? prog.clicks : 0;
+    const userHits = localStats ? localStats.hofCount : prog ? prog.hofCount : 0;
+    dom.statUserClicks.textContent = I18n.formatNumber(userClicks);
+    dom.statUserHits.textContent = I18n.formatNumber(userHits);
+
+    // Next-Special Radar (<= 5 clicks to a non-mystery special number)
+    const dist = Rules.getNextSpecialDistance(state.count, 5);
+    if (dist !== null) {
+      const imminent = dist <= 2;
+      dom.radarBanner.classList.toggle('is-imminent', imminent);
+      dom.radarText.textContent = I18n.t(imminent ? 'hero.radarImminent' : 'hero.radarSignal');
+      dom.radarBanner.classList.remove('hidden');
+    } else {
+      dom.radarBanner.classList.add('hidden');
+    }
+
+    // Daily Streak Pill
+    const streak = appState.playerProgress ? appState.playerProgress.streak.current : 0;
+    if (streak > 0) {
+      const unit = I18n.t(streak === 1 ? 'hero.streakDaySingular' : 'hero.streakDayPlural');
+      dom.streakPillValue.textContent = I18n.formatNumber(streak) + ' ' + unit;
+      dom.streakPill.classList.remove('hidden');
+    } else {
+      dom.streakPill.classList.add('hidden');
+    }
+
+    // Live Tempo Pill (Clicks Per Minute + Overdrive glow at >= 20/min)
+    const kpm = state.liveKpm || 0;
+    if (kpm > 0) {
+      dom.tempoPillValue.textContent =
+        I18n.formatNumber(kpm) +
+        I18n.t('hero.tempoUnit') +
+        (kpm >= 20 ? ' · ' + I18n.t('hero.overdriveLabel') : '');
+      dom.tempoPill.classList.remove('hidden');
+    } else {
+      dom.tempoPill.classList.add('hidden');
+    }
+    if (dom.chronosBezel) {
+      dom.chronosBezel.classList.toggle('is-overdrive', kpm >= 20);
+    }
+
+    // Active Seasonal Event Pill
+    const activeEvent = Extras.getActiveSeasonalEvent();
+    if (activeEvent) {
+      dom.eventPillIcon.textContent = activeEvent.icon;
+      dom.eventPillName.textContent = I18n.t('progressView.events.' + activeEvent.id + '.name');
+      dom.eventPill.classList.remove('hidden');
+    } else {
+      dom.eventPill.classList.add('hidden');
+    }
+
+    // Tab counters for Codex & Daily Quests
+    if (appState.playerProgress) {
+      const prog = appState.playerProgress;
+      dom.tabCountCodex.textContent = prog.discoveredCount + '/31';
+      const doneQuests =
+        (prog.daily.done.clicks ? 1 : 0) +
+        (prog.daily.done.hits ? 1 : 0) +
+        (prog.daily.done.stars ? 1 : 0);
+      dom.tabCountQuests.textContent = doneQuests + '/3';
+    }
+  }
+
+  function createRuleChipElement(ruleId, number) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'rule-chip';
+    const ruleName = I18n.t('rules.' + ruleId + '.name');
+    chip.setAttribute('aria-label', ruleName + ' ' + I18n.t('ruleInfo.chipAriaSuffix'));
+    chip.title = I18n.t('rulesView.moreInfo');
+
+    const labelSpan = document.createElement('span');
+    labelSpan.textContent = ruleName;
+    chip.appendChild(labelSpan);
+
+    const extra = Rules.getRuleExtraBadge(ruleId, number);
+    if (extra) {
+      const extraSpan = document.createElement('span');
+      extraSpan.className = 'rule-chip-extra';
+      extraSpan.textContent = '(' + extra + ')';
+      chip.appendChild(extraSpan);
+    }
+
+    const infoIcon = document.createElement('span');
+    infoIcon.className = 'rule-chip-info';
+    infoIcon.setAttribute('aria-hidden', 'true');
+    infoIcon.textContent = 'ⓘ';
+    chip.appendChild(infoIcon);
+
+    chip.addEventListener('click', () => {
+      openRuleInfoModal(ruleId, typeof number === 'number' ? number : null);
+    });
+
+    return chip;
+  }
+
+  function renderRuleInfoModal() {
+    const info = appState.activeRuleInfo;
+    if (!info) return;
+    const def = Rules.RULE_MAP[info.ruleId];
+    if (!def) return;
+
+    dom.ruleModalId.textContent = info.ruleId.toUpperCase();
+
+    const rarityKey =
+      typeof info.number === 'number'
+        ? def.resolveRarity(info.number, String(info.number))
+        : def.displayRarity;
+    dom.ruleModalRarity.className = 'rarity-badge rarity-' + rarityKey;
+    dom.ruleModalRarity.textContent = I18n.t('rarities.' + rarityKey);
+
+    dom.ruleModalTitle.textContent = I18n.t('rules.' + info.ruleId + '.name');
+
+    if (typeof info.number === 'number') {
+      const extra = Rules.getRuleExtraBadge(info.ruleId, info.number);
+      dom.ruleModalHitNumber.textContent =
+        I18n.formatNumber(info.number) + (extra ? ' (' + extra + ')' : '');
+      dom.ruleModalHitContext.classList.remove('hidden');
+    } else {
+      dom.ruleModalHitContext.classList.add('hidden');
+    }
+
+    dom.ruleModalExplain.textContent = I18n.t('rules.' + info.ruleId + '.explain');
+    dom.ruleModalExamples.textContent = I18n.t('rules.' + info.ruleId + '.examples');
+  }
+
+  function openRuleInfoModal(ruleId, number) {
+    appState.activeRuleInfo = {
+      ruleId,
+      number: typeof number === 'number' ? number : null,
+    };
+    renderRuleInfoModal();
+    dom.ruleInfoModal.classList.remove('hidden');
+    dom.ruleModalClose.focus();
+  }
+
+  function closeRuleInfoModal() {
+    appState.activeRuleInfo = null;
+    dom.ruleInfoModal.classList.add('hidden');
+  }
+
+  function dismissNameHint() {
+    if (!dom.nameHintPopover.classList.contains('hidden')) {
+      dom.nameHintPopover.classList.add('hidden');
+      dom.nameControl.classList.remove('has-hint');
+      Storage.markNameHintSeen();
+    }
+  }
+
+  function renderHallHighlights() {
+    const hl = appState.highlights;
+    dom.hofHighlights.innerHTML = '';
+
+    if (!hl || (!hl.comboRecord && !hl.weeklyBestHit)) {
+      dom.hofHighlights.classList.add('hidden');
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+
+    if (hl.comboRecord) {
+      const rec = hl.comboRecord;
+      const card = document.createElement('div');
+      card.className = 'highlight-card is-combo-rec';
+
+      const kicker = document.createElement('span');
+      kicker.className = 'highlight-kicker';
+      kicker.textContent = '🏆 ' + I18n.t('hallOfFame.comboRecordLabel');
+
+      const main = document.createElement('div');
+      main.className = 'highlight-main';
+
+      const comboSpan = document.createElement('span');
+      comboSpan.className = 'combo-badge';
+      comboSpan.textContent = 'x' + rec.comboCount;
+
+      const textSpan = document.createElement('span');
+      textSpan.textContent =
+        I18n.t('hallOfFame.atNumber') + ' ' + I18n.formatNumber(rec.number);
+
+      main.appendChild(comboSpan);
+      main.appendChild(textSpan);
+
+      const sub = document.createElement('div');
+      sub.className = 'highlight-sub';
+      sub.textContent =
+        I18n.t('hallOfFame.byPlayer') +
+        ' ' +
+        rec.userName +
+        ' · ' +
+        I18n.t('rarities.' + rec.rarity);
+
+      card.appendChild(kicker);
+      card.appendChild(main);
+      card.appendChild(sub);
+      fragment.appendChild(card);
+    }
+
+    if (hl.weeklyBestHit) {
+      const hit = hl.weeklyBestHit;
+      const card = document.createElement('div');
+      card.className = 'highlight-card is-weekly';
+
+      const kicker = document.createElement('span');
+      kicker.className = 'highlight-kicker';
+      kicker.textContent = '⭐ ' + I18n.t('hallOfFame.weeklyHighlightLabel');
+
+      const main = document.createElement('div');
+      main.className = 'highlight-main';
+
+      const numSpan = document.createElement('span');
+      numSpan.textContent = I18n.formatNumber(hit.number);
+
+      const rarBadge = document.createElement('span');
+      rarBadge.className = 'rarity-badge rarity-' + hit.rarity;
+      rarBadge.textContent = I18n.t('rarities.' + hit.rarity);
+
+      main.appendChild(numSpan);
+      main.appendChild(rarBadge);
+
+      const sub = document.createElement('div');
+      sub.className = 'highlight-sub';
+      const ruleNames = hit.ruleIds.map((rid) => I18n.t('rules.' + rid + '.name')).join(' · ');
+      sub.textContent = I18n.t('hallOfFame.byPlayer') + ' ' + hit.userName + ' — ' + ruleNames;
+
+      card.appendChild(kicker);
+      card.appendChild(main);
+      card.appendChild(sub);
+      fragment.appendChild(card);
+    }
+
+    dom.hofHighlights.appendChild(fragment);
+    dom.hofHighlights.classList.remove('hidden');
+  }
+
+  function renderHallOfFame() {
+    renderHallHighlights();
+
+    const list = appState.hofEntries;
+    dom.hofList.innerHTML = '';
+
+    if (!list.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent =
+        appState.hofRarityFilter === 'all'
+          ? I18n.t('hallOfFame.empty')
+          : I18n.t('hallOfFame.emptyFilter');
+      dom.hofList.appendChild(empty);
+      return;
+    }
+
+    const currentSigNum =
+      appState.playerProgress && appState.playerProgress.signatureHit
+        ? appState.playerProgress.signatureHit.number
+        : null;
+
+    const fragment = document.createDocumentFragment();
+
+    for (let i = 0; i < list.length; i++) {
+      const entry = list[i];
+      const rarity = entry.rarity || Rules.getHighestRarity(entry.ruleIds, entry.number);
+
+      const row = document.createElement('article');
+      row.className = 'hof-entry tier-' + rarity;
+
+      // Left: formatted number
+      const numEl = document.createElement('div');
+      numEl.className = 'hof-number';
+      numEl.textContent = I18n.formatNumber(entry.number);
+
+      // Middle: rule chips + player/time meta
+      const detailsEl = document.createElement('div');
+      detailsEl.className = 'hof-details';
+
+      const tagsEl = document.createElement('div');
+      tagsEl.className = 'hof-rule-tags';
+
+      if (entry.isCombo || entry.ruleIds.length >= 2) {
+        const combo = document.createElement('span');
+        combo.className = 'combo-badge';
+        combo.textContent = I18n.t('hallOfFame.comboTag') + ' (x' + entry.ruleIds.length + ')';
+        tagsEl.appendChild(combo);
+      }
+
+      for (let r = 0; r < entry.ruleIds.length; r++) {
+        tagsEl.appendChild(createRuleChipElement(entry.ruleIds[r], entry.number));
+      }
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'hof-meta';
+
+      const playerSpan = document.createElement('span');
+      playerSpan.className = 'hof-player';
+      playerSpan.textContent = entry.userName;
+
+      const timeSpan = document.createElement('span');
+      timeSpan.className = 'hof-time';
+      timeSpan.textContent = I18n.formatTime(entry.timestamp);
+
+      metaEl.appendChild(document.createTextNode(I18n.t('hallOfFame.byPlayer') + ' '));
+      metaEl.appendChild(playerSpan);
+      metaEl.appendChild(document.createTextNode(' · '));
+      metaEl.appendChild(timeSpan);
+
+      // Optional Milestone Engraving display
+      if (entry.engraving) {
+        const engEl = document.createElement('div');
+        engEl.className = 'hof-engraving';
+        engEl.textContent = '„' + entry.engraving + '“';
+        detailsEl.appendChild(tagsEl);
+        detailsEl.appendChild(engEl);
+        detailsEl.appendChild(metaEl);
+      } else {
+        detailsEl.appendChild(tagsEl);
+        detailsEl.appendChild(metaEl);
+      }
+
+      // Action row: Share text, Download PNG, Pin Signature (own), Engrave (own Gold/Legendary)
+      const actionsRow = document.createElement('div');
+      actionsRow.className = 'hof-actions-row';
+
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'pin-sig-btn';
+      shareBtn.textContent = '📋 ' + I18n.t('hallOfFame.shareTextBtn');
+      shareBtn.addEventListener('click', async () => {
+        const text = Extras.buildShareText(entry, I18n, Rules);
+        await Extras.copyToClipboard(text);
+        showInfoToast('hallOfFame.shareCopiedTitle', 'hallOfFame.shareCopiedBody');
+      });
+      actionsRow.appendChild(shareBtn);
+
+      const pngBtn = document.createElement('button');
+      pngBtn.type = 'button';
+      pngBtn.className = 'pin-sig-btn';
+      pngBtn.textContent = '🖼 ' + I18n.t('hallOfFame.sharePngBtn');
+      pngBtn.addEventListener('click', () => {
+        if (Extras.downloadTrophyPng(entry, I18n, Rules)) {
+          showInfoToast('hallOfFame.sharePngDoneTitle', 'hallOfFame.sharePngDoneBody');
+        }
+      });
+      actionsRow.appendChild(pngBtn);
+
+      if (entry.userId === appState.localUser.userId) {
+        const isPinned = currentSigNum === entry.number;
+        const pinBtn = document.createElement('button');
+        pinBtn.type = 'button';
+        pinBtn.className = 'pin-sig-btn' + (isPinned ? ' is-pinned' : '');
+        pinBtn.textContent =
+          '📌 ' + I18n.t(isPinned ? 'hallOfFame.pinnedSignature' : 'hallOfFame.pinSignature');
+        pinBtn.addEventListener('click', async () => {
+          const res = await Storage.setSignatureHit(appState.localUser.userId, entry.number, rarity);
+          if (res.errorType) {
+            handleFirebaseError(res.errorType);
+            return;
+          }
+          await refreshAllData({ force: true });
+          if (res.signatureHit) {
+            showInfoToast(
+              I18n.t('hallOfFame.signatureToastTitle'),
+              I18n.formatNumber(res.signatureHit.number) +
+                ' ' +
+                I18n.t('hallOfFame.signatureToastSet'),
+              true
+            );
+          } else {
+            showInfoToast(
+              'hallOfFame.signatureToastTitle',
+              'hallOfFame.signatureToastCleared'
+            );
+          }
+        });
+        actionsRow.appendChild(pinBtn);
+
+        if (rarity === 'gold' || rarity === 'legendary') {
+          const engraveBtn = document.createElement('button');
+          engraveBtn.type = 'button';
+          engraveBtn.className = 'pin-sig-btn';
+          engraveBtn.textContent =
+            '✍ ' + I18n.t(entry.engraving ? 'hallOfFame.engraveEditBtn' : 'hallOfFame.engraveBtn');
+          engraveBtn.addEventListener('click', async () => {
+            await promptAndSaveEngraving(entry);
+          });
+          actionsRow.appendChild(engraveBtn);
+        }
+      }
+
+      detailsEl.appendChild(actionsRow);
+
+      // Right: rarity badge
+      const rightEl = document.createElement('div');
+      rightEl.className = 'hof-right';
+
+      const badge = document.createElement('span');
+      badge.className = 'rarity-badge rarity-' + rarity;
+      badge.textContent = I18n.t('rarities.' + rarity);
+      rightEl.appendChild(badge);
+
+      row.appendChild(numEl);
+      row.appendChild(detailsEl);
+      row.appendChild(rightEl);
+      fragment.appendChild(row);
+    }
+
+    dom.hofList.appendChild(fragment);
+
+    if (dom.hofLoadMoreWrap) {
+      const showMore = appState.hofHasMore && appState.hofRarityFilter === 'all';
+      dom.hofLoadMoreWrap.classList.toggle('hidden', !showMore);
+      if (dom.hofLoadMoreBtn) {
+        dom.hofLoadMoreBtn.disabled = appState.hofLoadingMore;
+        dom.hofLoadMoreBtn.textContent = I18n.t(
+          appState.hofLoadingMore ? 'hallOfFame.loadingOlder' : 'hallOfFame.loadOlderBtn'
+        );
+      }
+    }
+  }
+
+  function createStarBadgesCell(stars) {
+    const wrap = document.createElement('div');
+    wrap.className = 'lb-stars-list';
+    let hasAny = false;
+
+    Storage.STAR_TIERS.forEach((tier) => {
+      const count = stars && stars[tier.id] ? stars[tier.id] : 0;
+      if (count <= 0) return;
+      hasAny = true;
+
+      const badge = document.createElement('span');
+      badge.className = 'lb-star-badge star-' + tier.id;
+      const starLabel = I18n.t('stars.' + tier.id);
+      badge.title = starLabel + ' (' + I18n.formatNumber(count) + ')';
+      badge.setAttribute('aria-label', starLabel + ': ' + count);
+
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('class', 'lb-star-svg');
+      svg.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', STAR_SVG_PATH);
+      svg.appendChild(path);
+      badge.appendChild(svg);
+
+      // Show small number next to star only when count > 1
+      if (count > 1) {
+        const countEl = document.createElement('span');
+        countEl.className = 'lb-star-count';
+        countEl.textContent = I18n.formatNumber(count);
+        badge.appendChild(countEl);
+      }
+
+      wrap.appendChild(badge);
+    });
+
+    if (!hasAny) {
+      const empty = document.createElement('span');
+      empty.className = 'lb-star-empty';
+      empty.textContent = I18n.t('leaderboard.noStarsYet');
+      wrap.appendChild(empty);
+    }
+
+    return wrap;
+  }
+
+  function createLeaderboardRow(player, isOutsideTop) {
+    const rank = player.rank;
+    const isYou = player.userId === appState.localUser.userId;
+
+    const tr = document.createElement('tr');
+    if (isYou) tr.classList.add('is-you');
+    if (isOutsideTop) tr.classList.add('lb-outside-row');
+
+    const tdRank = document.createElement('td');
+    const rankSpan = document.createElement('span');
+    rankSpan.className = 'rank-num' + (rank <= 3 ? ' rank-' + rank : '');
+    rankSpan.textContent = '#' + I18n.formatNumber(rank);
+    tdRank.appendChild(rankSpan);
+
+    const tdName = document.createElement('td');
+    tdName.textContent = player.name;
+    if (isYou) {
+      const tag = document.createElement('span');
+      tag.className = 'you-tag';
+      tag.textContent = I18n.t('leaderboard.youBadge');
+      tdName.appendChild(tag);
+    }
+    if (
+      appState.highlights &&
+      appState.highlights.weeklyChampionUserId &&
+      appState.highlights.weeklyChampionUserId === player.userId
+    ) {
+      const champ = document.createElement('span');
+      champ.className = 'weekly-champ-tag';
+      champ.textContent = '👑 ' + I18n.t('leaderboard.weeklyChampBadge');
+      tdName.appendChild(champ);
+    }
+    if (player.signatureHit && typeof player.signatureHit.number === 'number') {
+      const sig = document.createElement('span');
+      sig.className = 'sig-num-pill rarity-' + (player.signatureHit.rarity || 'bronze');
+      sig.textContent = '📌 ' + I18n.formatNumber(player.signatureHit.number);
+      tdName.appendChild(sig);
+    }
+
+    const tdHof = document.createElement('td');
+    tdHof.className = 'num';
+    tdHof.textContent = I18n.formatNumber(player.hofCount);
+
+    const tdStars = document.createElement('td');
+    tdStars.appendChild(createStarBadgesCell(player.stars));
+
+    const tdClicks = document.createElement('td');
+    tdClicks.className = 'num';
+    tdClicks.textContent = I18n.formatNumber(player.clicks);
+
+    tr.appendChild(tdRank);
+    tr.appendChild(tdName);
+    tr.appendChild(tdHof);
+    tr.appendChild(tdStars);
+    tr.appendChild(tdClicks);
+    return tr;
+  }
+
+  async function promptAndSaveEngraving(entry) {
+    const answer = global.prompt(I18n.t('hallOfFame.engravePrompt'), entry.engraving || '');
+    if (answer === null) return;
+    const res = await Storage.setHallEngraving(appState.localUser.userId, entry.id, answer);
+    if (res.errorType) {
+      handleFirebaseError(res.errorType);
+      return;
+    }
+    if (!res.success) return;
+    entry.engraving = res.engraving;
+    await refreshAllData({ force: true });
+    showInfoToast(
+      I18n.t('hallOfFame.engraveSavedTitle'),
+      res.engraving ? '„' + res.engraving + '“' : I18n.t('hallOfFame.engraveClearedBody'),
+      true
+    );
+  }
+
+  function renderRivalTracker() {
+    const { currentUserStats, nextRival } = appState.leaderboardData;
+    if (!currentUserStats) {
+      dom.rivalTracker.classList.add('hidden');
+      return;
+    }
+
+    if (currentUserStats.rank === 1) {
+      dom.rivalTracker.textContent = I18n.t('leaderboard.rivalLead');
+      dom.rivalTracker.classList.remove('hidden');
+      return;
+    }
+
+    if (!nextRival) {
+      dom.rivalTracker.classList.add('hidden');
+      return;
+    }
+
+    const hofDiff = Math.max(0, nextRival.hofCount - currentUserStats.hofCount);
+    let msg;
+    if (hofDiff > 0) {
+      msg = I18n.t('leaderboard.rivalNeedHof')
+        .replace('{rank}', I18n.formatNumber(currentUserStats.rank))
+        .replace('{diff}', I18n.formatNumber(hofDiff))
+        .replace('{targetRank}', I18n.formatNumber(nextRival.rank))
+        .replace('{name}', nextRival.name);
+    } else {
+      // Tied on special numbers — determine which strict star tier breaks the tie
+      const order = ['iron', 'copper', 'silver', 'gold', 'rhodium'];
+      let decisiveStar = null;
+      for (let i = 0; i < order.length; i++) {
+        const key = order[i];
+        if ((nextRival.stars[key] || 0) > (currentUserStats.stars[key] || 0)) {
+          decisiveStar = key;
+          break;
+        }
+      }
+      if (decisiveStar) {
+        msg = I18n.t('leaderboard.rivalNeedStar')
+          .replace('{rank}', I18n.formatNumber(currentUserStats.rank))
+          .replace('{star}', I18n.t('stars.' + decisiveStar))
+          .replace('{targetRank}', I18n.formatNumber(nextRival.rank))
+          .replace('{name}', nextRival.name);
+      } else {
+        msg = I18n.t('leaderboard.rivalNeedClicks')
+          .replace('{rank}', I18n.formatNumber(currentUserStats.rank))
+          .replace('{targetRank}', I18n.formatNumber(nextRival.rank))
+          .replace('{name}', nextRival.name);
+      }
+    }
+
+    dom.rivalTracker.textContent = msg;
+    dom.rivalTracker.classList.remove('hidden');
+  }
+
+  function renderLeaderboard() {
+    renderRivalTracker();
+    const { topPlayers, currentUserOutsideTop } = appState.leaderboardData;
+    dom.leaderboardContainer.innerHTML = '';
+
+    if (!topPlayers.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = I18n.t('leaderboard.empty');
+      dom.leaderboardContainer.appendChild(empty);
+      return;
+    }
+
+    const table = document.createElement('table');
+    table.className = 'leaderboard-table';
+
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+
+    const cols = [
+      { key: 'leaderboard.colRank', cls: '' },
+      { key: 'leaderboard.colPlayer', cls: '' },
+      { key: 'leaderboard.colMilestones', cls: 'num' },
+      { key: 'leaderboard.colStars', cls: '' },
+      { key: 'leaderboard.colClicks', cls: 'num' },
+    ];
+    cols.forEach((c) => {
+      const th = document.createElement('th');
+      th.textContent = I18n.t(c.key);
+      if (c.cls) th.className = c.cls;
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    topPlayers.forEach((player) => {
+      tbody.appendChild(createLeaderboardRow(player, false));
+    });
+
+    // If current user is outside Top 100, append separator + their ranked row at the bottom
+    if (currentUserOutsideTop) {
+      const sepRow = document.createElement('tr');
+      sepRow.className = 'lb-separator-row';
+      const sepCell = document.createElement('td');
+      sepCell.colSpan = 5;
+      sepCell.textContent = '··· ' + I18n.t('leaderboard.outsideTopNote') + ' ···';
+      sepRow.appendChild(sepCell);
+      tbody.appendChild(sepRow);
+
+      tbody.appendChild(createLeaderboardRow(currentUserOutsideTop, true));
+    }
+
+    table.appendChild(tbody);
+    dom.leaderboardContainer.appendChild(table);
+  }
+
+  function renderRulesOverview() {
+    const discovered =
+      (appState.playerProgress && appState.playerProgress.discoveredRules) || {};
+    const discCount = Object.keys(discovered).length;
+
+    dom.codexCounter.textContent =
+      discCount + ' / ' + Rules.RULE_DEFINITIONS.length + ' ' + I18n.t('rulesView.codexDiscovered');
+    dom.codexFill.style.width =
+      ((discCount / Rules.RULE_DEFINITIONS.length) * 100).toFixed(1) + '%';
+
+    dom.rulesGrid.innerHTML = '';
+    const fragment = document.createDocumentFragment();
+
+    Rules.RULE_DEFINITIONS.forEach((rule) => {
+      const hitCount = discovered[rule.id] || 0;
+      const isDiscovered = hitCount > 0;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'rule-card' + (isDiscovered ? ' is-discovered' : '');
+
+      const head = document.createElement('div');
+      head.className = 'rule-card-head';
+
+      const idEl = document.createElement('span');
+      idEl.className = 'rule-id';
+      idEl.textContent = rule.id.toUpperCase();
+
+      const badge = document.createElement('span');
+      badge.className = 'rarity-badge rarity-' + rule.displayRarity;
+      badge.textContent = I18n.t('rarities.' + rule.displayRarity);
+
+      head.appendChild(idEl);
+      head.appendChild(badge);
+
+      const title = document.createElement('h3');
+      title.className = 'rule-title';
+      title.textContent = I18n.t('rules.' + rule.id + '.name');
+
+      const desc = document.createElement('p');
+      desc.className = 'rule-desc';
+      desc.textContent = I18n.t('rules.' + rule.id + '.desc');
+
+      const footRow = document.createElement('div');
+      footRow.className = 'rule-card-foot-row';
+
+      const foot = document.createElement('span');
+      foot.className = 'rule-card-foot';
+      foot.textContent = 'ⓘ ' + I18n.t('rulesView.moreInfo');
+
+      const codexBadge = document.createElement('span');
+      codexBadge.className =
+        'codex-status-pill ' + (isDiscovered ? 'discovered' : 'undiscovered');
+      codexBadge.textContent = isDiscovered
+        ? '✓ ' + I18n.t('rulesView.cardDiscovered') + (hitCount > 1 ? ' (' + hitCount + '×)' : '')
+        : I18n.t('rulesView.cardUndiscovered');
+
+      footRow.appendChild(foot);
+      footRow.appendChild(codexBadge);
+
+      card.appendChild(head);
+      card.appendChild(title);
+      card.appendChild(desc);
+      card.appendChild(footRow);
+
+      card.addEventListener('click', () => {
+        openRuleInfoModal(rule.id, null);
+      });
+
+      fragment.appendChild(card);
+    });
+
+    dom.rulesGrid.appendChild(fragment);
+  }
+
+  function renderProgressTab() {
+    const prog = appState.playerProgress;
+    if (!prog) return;
+
+    // 0. Seasonal Calendar Event Banner & Collected Event Badges
+    const activeEvent = Extras.getActiveSeasonalEvent();
+    const badges = prog.eventBadges || [];
+    if (activeEvent || badges.length > 0) {
+      dom.seasonalEventCard.innerHTML = '';
+
+      if (activeEvent) {
+        const head = document.createElement('div');
+        head.className = 'seasonal-event-head';
+
+        const title = document.createElement('div');
+        title.className = 'seasonal-event-title';
+        title.textContent =
+          activeEvent.icon +
+          ' ' +
+          I18n.t('progressView.eventTitle') +
+          ': ' +
+          I18n.t('progressView.events.' + activeEvent.id + '.name');
+        head.appendChild(title);
+
+        const earned = badges.includes(activeEvent.badgeId);
+        const statusBadge = document.createElement('span');
+        statusBadge.className = earned ? 'era-badge' : 'codex-status-pill undiscovered';
+        statusBadge.textContent = I18n.t(
+          earned ? 'progressView.eventBadgeEarned' : 'progressView.eventBadgeHint'
+        );
+        head.appendChild(statusBadge);
+
+        const desc = document.createElement('p');
+        desc.className = 'seasonal-event-desc';
+        desc.textContent = I18n.t('progressView.events.' + activeEvent.id + '.desc');
+
+        dom.seasonalEventCard.appendChild(head);
+        dom.seasonalEventCard.appendChild(desc);
+      }
+
+      if (badges.length > 0) {
+        const row = document.createElement('div');
+        row.className = 'event-badges-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'dev-presets-label';
+        lbl.textContent = I18n.t('progressView.eventCollectionLabel');
+        row.appendChild(lbl);
+
+        badges.forEach((bid) => {
+          const parts = bid.split('_');
+          const year = parts.pop();
+          const eid = parts.join('_');
+          const chip = document.createElement('span');
+          chip.className = 'event-badge-chip';
+          chip.textContent = '★ ' + I18n.t('progressView.events.' + eid + '.name') + ' ' + year;
+          row.appendChild(chip);
+        });
+        dom.seasonalEventCard.appendChild(row);
+      }
+
+      dom.seasonalEventBlock.classList.remove('hidden');
+    } else {
+      dom.seasonalEventBlock.classList.add('hidden');
+    }
+
+    // 1. Daily Mini-Quests
+    dom.questsCompletedTotal.textContent = I18n.formatNumber(prog.daily.completedTotal || 0);
+    dom.dailyQuestsGrid.innerHTML = '';
+
+    const questItems = [
+      {
+        key: 'clicks',
+        title: I18n.t('progressView.questClicksTitle'),
+        desc: I18n.t('progressView.questClicksDesc'),
+        current: prog.daily.clicks,
+        target: prog.dailyTargets.clicks,
+        done: prog.daily.done.clicks,
+      },
+      {
+        key: 'hits',
+        title: I18n.t('progressView.questHitTitle'),
+        desc: I18n.t('progressView.questHitDesc'),
+        current: prog.daily.hits,
+        target: prog.dailyTargets.hits,
+        done: prog.daily.done.hits,
+      },
+      {
+        key: 'stars',
+        title: I18n.t('progressView.questStarTitle'),
+        desc: I18n.t('progressView.questStarDesc'),
+        current: prog.daily.stars,
+        target: prog.dailyTargets.stars,
+        done: prog.daily.done.stars,
+      },
+    ];
+
+    questItems.forEach((q) => {
+      const card = document.createElement('article');
+      card.className = 'quest-card' + (q.done ? ' is-done' : '');
+
+      const top = document.createElement('div');
+      top.className = 'quest-top';
+
+      const title = document.createElement('span');
+      title.className = 'quest-title';
+      title.textContent = q.title;
+
+      const status = document.createElement('span');
+      status.className = 'quest-status';
+      status.textContent = q.done
+        ? I18n.t('progressView.questDone')
+        : Math.min(q.current, q.target) + ' / ' + q.target;
+
+      top.appendChild(title);
+      top.appendChild(status);
+
+      const desc = document.createElement('p');
+      desc.className = 'quest-desc';
+      desc.textContent = q.desc;
+
+      const bar = document.createElement('div');
+      bar.className = 'quest-bar';
+      const fill = document.createElement('div');
+      fill.className = 'quest-bar-fill';
+      fill.style.width = Math.min(100, (q.current / q.target) * 100).toFixed(1) + '%';
+      bar.appendChild(fill);
+
+      card.appendChild(top);
+      card.appendChild(desc);
+      card.appendChild(bar);
+      dom.dailyQuestsGrid.appendChild(card);
+    });
+
+    // 1b. Personal Lucky Number of the Day (00-99)
+    dom.luckyHitsTotal.textContent = I18n.formatNumber(prog.luckyHits || 0);
+    dom.luckyNumberBox.innerHTML = '';
+
+    if (prog.luckyToday !== null) {
+      const pill = document.createElement('div');
+      pill.className = 'lucky-active-pill';
+      pill.appendChild(document.createTextNode('🍀 ' + I18n.t('progressView.luckyActiveLabel') + ' '));
+      const val = document.createElement('span');
+      val.className = 'lucky-active-val';
+      val.textContent = '••' + prog.luckyToday;
+      pill.appendChild(val);
+      dom.luckyNumberBox.appendChild(pill);
+    } else {
+      const group = document.createElement('div');
+      group.className = 'lucky-input-group';
+
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.min = '0';
+      input.max = '99';
+      input.step = '1';
+      input.id = 'lucky-ending-input';
+      input.className = 'dev-input lucky-input';
+      input.placeholder = I18n.t('progressView.luckyInputPlaceholder');
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'lucky-lock-btn';
+      btn.className = 'dev-btn';
+      btn.textContent = I18n.t('progressView.luckyLockBtn');
+
+      const submitLucky = async () => {
+        const res = await Storage.setLuckyEnding(appState.localUser.userId, input.value);
+        if (res.success) {
+          await refreshAllData();
+          showInfoToast(
+            '🍀 ' + I18n.t('progressView.luckySetToastTitle'),
+            I18n.t('progressView.luckySetToastBody').replace('{end}', res.ending),
+            true
+          );
+        }
+      };
+
+      btn.addEventListener('click', submitLucky);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitLucky();
+        }
+      });
+
+      group.appendChild(input);
+      group.appendChild(btn);
+      dom.luckyNumberBox.appendChild(group);
+    }
+
+    // 2. Personal Stats Profile
+    dom.personalStatsGrid.innerHTML = '';
+
+    const hitRateText =
+      prog.hofCount > 0 && prog.clicks > 0
+        ? I18n.t('progressView.statHitRateVal').replace(
+            '{n}',
+            I18n.formatNumber(Math.max(1, Math.round(prog.clicks / prog.hofCount)))
+          )
+        : I18n.t('progressView.statHitRateNone');
+
+    const worldSharePct =
+      prog.totalWorldClicks > 0
+        ? ((prog.clicks / prog.totalWorldClicks) * 100).toFixed(1) + ' %'
+        : '0.0 %';
+
+    const streakUnit = I18n.t(
+      prog.streak.current === 1 ? 'hero.streakDaySingular' : 'hero.streakDayPlural'
+    );
+
+    const liveActiveMs = (prog.totalActiveMs || 0) + (appState.pendingActiveTimeMs || 0);
+
+    const statsCards = [
+      { label: I18n.t('progressView.statHitRate'), val: hitRateText },
+      {
+        label: I18n.t('progressView.statBestCombo'),
+        val: prog.bestCombo >= 2 ? 'x' + prog.bestCombo : I18n.t('progressView.statNone'),
+      },
+      {
+        label: I18n.t('progressView.statStreak'),
+        val:
+          '🔥 ' +
+          I18n.formatNumber(prog.streak.current) +
+          ' ' +
+          streakUnit +
+          ' (' +
+          I18n.formatNumber(prog.streak.best) +
+          ')',
+      },
+      { label: I18n.t('progressView.statActiveTime'), val: formatElapsedHMS(liveActiveMs) },
+      { label: I18n.t('progressView.statWorldShare'), val: worldSharePct },
+      {
+        label: I18n.t('progressView.statBestRarity'),
+        val: prog.bestRarity ? I18n.t('rarities.' + prog.bestRarity) : I18n.t('progressView.statNone'),
+      },
+      { label: I18n.t('progressView.statAssists'), val: I18n.formatNumber(prog.assists || 0) },
+      { label: I18n.t('progressView.statLuckyHits'), val: I18n.formatNumber(prog.luckyHits || 0) },
+    ];
+
+    statsCards.forEach((sc) => {
+      const card = document.createElement('div');
+      card.className = 'profile-stat-card';
+      const lbl = document.createElement('span');
+      lbl.className = 'profile-stat-label';
+      lbl.textContent = sc.label;
+      const val = document.createElement('span');
+      val.className = 'profile-stat-val';
+      val.textContent = sc.val;
+      card.appendChild(lbl);
+      card.appendChild(val);
+      dom.personalStatsGrid.appendChild(card);
+    });
+
+    // 3. World Eras Chronicle
+    dom.worldErasList.innerHTML = '';
+    prog.eras.forEach((era) => {
+      const card = document.createElement('article');
+      card.className = 'era-card' + (era.reached ? ' is-reached' : '');
+
+      const head = document.createElement('div');
+      head.className = 'era-head';
+
+      const num = document.createElement('span');
+      num.className = 'era-number';
+      num.textContent = I18n.formatNumber(era.number);
+      head.appendChild(num);
+
+      if (era.badgeOwned) {
+        const badge = document.createElement('span');
+        badge.className = 'era-badge';
+        badge.textContent = I18n.t('progressView.eraBadgeOwned');
+        head.appendChild(badge);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'era-meta';
+
+      if (era.reached) {
+        meta.textContent =
+          I18n.t('progressView.eraReachedBy') +
+          ' ' +
+          era.reached.reachedByName +
+          ' · ' +
+          I18n.formatTime(era.reached.reachedAt);
+      } else {
+        const pct = Math.min(100, (era.currentCount / era.number) * 100);
+        meta.textContent =
+          I18n.t('progressView.eraInProgress') +
+          ' ' +
+          I18n.formatNumber(Math.min(era.currentCount, era.number)) +
+          ' / ' +
+          I18n.formatNumber(era.number) +
+          ' (' +
+          pct.toFixed(1) +
+          ' %)';
+
+        const bar = document.createElement('div');
+        bar.className = 'quest-bar';
+        const fill = document.createElement('div');
+        fill.className = 'quest-bar-fill';
+        fill.style.width = pct.toFixed(1) + '%';
+        bar.appendChild(fill);
+
+        card.appendChild(head);
+        card.appendChild(meta);
+        card.appendChild(bar);
+        dom.worldErasList.appendChild(card);
+        return;
+      }
+
+      card.appendChild(head);
+      card.appendChild(meta);
+      dom.worldErasList.appendChild(card);
+    });
+  }
+
+  function renderCelebrationContent() {
+    const cel = appState.activeCelebration;
+    if (!cel) return;
+
+    dom.celebrationToast.className = 'celebration-toast tier-' + cel.rarity;
+
+    dom.celebrationRarityBadge.className = 'rarity-badge rarity-' + cel.rarity;
+    dom.celebrationRarityBadge.textContent = I18n.t('rarities.' + cel.rarity);
+
+    if (cel.isCombo) {
+      dom.celebrationComboBadge.classList.remove('hidden');
+      dom.celebrationComboBadge.textContent =
+        I18n.t('celebration.comboBadge') + ' (x' + cel.ruleIds.length + ')';
+    } else {
+      dom.celebrationComboBadge.classList.add('hidden');
+    }
+
+    dom.celebrationNumber.textContent = I18n.formatNumber(cel.number);
+
+    dom.celebrationRules.innerHTML = '';
+    cel.ruleIds.forEach((rid) => {
+      dom.celebrationRules.appendChild(createRuleChipElement(rid, cel.number));
+    });
+
+    if (cel.batonOverwrote99) {
+      dom.celebrationNote.textContent = I18n.t('celebration.batonOverwrote99');
+      dom.celebrationNote.classList.remove('hidden');
+    } else if (cel.batonBlocked01) {
+      dom.celebrationNote.textContent = I18n.t('celebration.batonBlocked01');
+      dom.celebrationNote.classList.remove('hidden');
+    } else {
+      dom.celebrationNote.classList.add('hidden');
+    }
+
+    const canEngrave =
+      cel.hofEntry &&
+      cel.hofEntry.userId === appState.localUser.userId &&
+      (cel.rarity === 'gold' || cel.rarity === 'legendary');
+    dom.celebrationEngraveBtn.classList.toggle('hidden', !canEngrave);
+  }
+
+  function showCelebration(data) {
+    appState.activeCelebration = data;
+    renderCelebrationContent();
+    dom.celebrationToast.classList.remove('hidden');
+  }
+
+  function hideCelebration() {
+    appState.activeCelebration = null;
+    dom.celebrationToast.classList.add('hidden');
+  }
+
+  function showInfoToast(titleText, bodyText, isRawText) {
+    if (appState.infoToastTimer) {
+      clearTimeout(appState.infoToastTimer);
+    }
+    dom.infoToastTitle.textContent = isRawText ? titleText : I18n.t(titleText);
+    dom.infoToastBody.textContent = isRawText ? bodyText : I18n.t(bodyText);
+    dom.infoToast.classList.remove('hidden');
+
+    appState.infoToastTimer = setTimeout(() => {
+      dom.infoToast.classList.add('hidden');
+    }, 4200);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Visitor Counter (Strict Opt-In per Art. 6 (1)(a) GDPR & § 25 (1) TDDDG)
+  // Paused automatically on localhost / 127.0.0.1 / file:// so local tests don't inflate live counts
+  // ---------------------------------------------------------------------------
+
+  function isLocalPreviewHost() {
+    const proto = global.location && global.location.protocol;
+    const host = (global.location && global.location.hostname) || '';
+    return (
+      proto === 'file:' ||
+      host === '' ||
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '[::1]'
+    );
+  }
+
+  function enableVisitorCounter() {
+    if (dom.visitorCounterBar) {
+      dom.visitorCounterBar.classList.remove('hidden');
+    }
+
+    if (isLocalPreviewHost()) {
+      if (dom.vcLiveFields) dom.vcLiveFields.classList.add('hidden');
+      if (dom.vcLocalNote) dom.vcLocalNote.classList.remove('hidden');
+      return;
+    }
+
+    if (dom.vcLiveFields) dom.vcLiveFields.classList.remove('hidden');
+    if (dom.vcLocalNote) dom.vcLocalNote.classList.add('hidden');
+
+    if (document.getElementById(VISITOR_COUNTER_SCRIPT_ID)) {
+      return;
+    }
+    const script = document.createElement('script');
+    script.id = VISITOR_COUNTER_SCRIPT_ID;
+    script.src = VISITOR_COUNTER_SRC;
+    script.referrerPolicy = 'no-referrer';
+    script.async = true;
+    // Per provider guide: insert directly after opening <body> tag
+    if (document.body.firstChild) {
+      document.body.insertBefore(script, document.body.firstChild);
+    } else {
+      document.body.appendChild(script);
+    }
+  }
+
+  function disableVisitorCounter() {
+    const existing = document.getElementById(VISITOR_COUNTER_SCRIPT_ID);
+    if (existing && existing.parentNode) {
+      existing.parentNode.removeChild(existing);
+    }
+    if (dom.visitorCounterBar) {
+      dom.visitorCounterBar.classList.add('hidden');
+      const spans = dom.visitorCounterBar.querySelectorAll(
+        '.BZonline, .BZheute, .BZgestern, .BZgesamt, .BZseit'
+      );
+      spans.forEach((el) => {
+        el.textContent = '—';
+      });
+    }
+  }
+
+  function applyConsentState(record) {
+    if (record && record.visitorCounter) {
+      enableVisitorCounter();
+    } else {
+      disableVisitorCounter();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Audio / Particle Controls & Theme Switcher
+  // ---------------------------------------------------------------------------
+
+  function updateSoundToggleUI() {
+    if (!dom.soundToggleBtn) return;
+    dom.soundToggleBtn.classList.toggle('is-on', appState.soundEnabled);
+    dom.soundToggleBtn.setAttribute('aria-pressed', String(appState.soundEnabled));
+    dom.soundToggleIcon.textContent = appState.soundEnabled ? '🔊' : '🔇';
+    dom.soundToggleText.textContent = I18n.t(
+      appState.soundEnabled ? 'stars.soundOnLabel' : 'stars.soundOffLabel'
+    );
+  }
+
+  function updateFxToggleUI() {
+    if (!dom.fxToggleBtn) return;
+    dom.fxToggleBtn.classList.toggle('is-on', appState.fxEnabled);
+    dom.fxToggleBtn.setAttribute('aria-pressed', String(appState.fxEnabled));
+    dom.fxToggleIcon.textContent = appState.fxEnabled ? '✨' : '○';
+    dom.fxToggleText.textContent = I18n.t(
+      appState.fxEnabled ? 'stars.fxOnLabel' : 'stars.fxOffLabel'
+    );
+  }
+
+  function isThemeUnlocked(themeId) {
+    if (!Storage.PRESTIGE_THEMES.includes(themeId)) return true;
+    const unlocked =
+      (appState.playerProgress && appState.playerProgress.unlockedThemes) || [];
+    return unlocked.includes(themeId);
+  }
+
+  function syncThemeSwatchTooltips() {
+    dom.themeSwatches.forEach((swatch) => {
+      const key = swatch.dataset.themeChoice;
+      const isPrestige = swatch.dataset.prestige === 'true';
+      const unlocked = isThemeUnlocked(key);
+      swatch.classList.toggle('is-locked', isPrestige && !unlocked);
+
+      const baseLabel = I18n.t('header.themes.' + key);
+      const fullLabel =
+        isPrestige && !unlocked
+          ? baseLabel + ' — ' + I18n.t('header.themeUnlockReq.' + key)
+          : baseLabel;
+      swatch.title = fullLabel;
+      swatch.setAttribute('aria-label', fullLabel);
+    });
+  }
+
+  function applyTheme(theme) {
+    const requested = theme || 'cyan';
+    if (Storage.PRESTIGE_THEMES.includes(requested) && appState.playerProgress && !isThemeUnlocked(requested)) {
+      showInfoToast(
+        I18n.t('header.themeLockedTitle'),
+        I18n.t('header.themeUnlockReq.' + requested),
+        true
+      );
+      return;
+    }
+
+    const normalized = Storage.saveTheme(requested);
+    appState.currentTheme = normalized;
+    document.documentElement.dataset.theme = normalized;
+
+    dom.themeSwatches.forEach((swatch) => {
+      const isCurrent = swatch.dataset.themeChoice === normalized;
+      swatch.classList.toggle('active', isCurrent);
+      swatch.setAttribute('aria-pressed', String(isCurrent));
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Chronos Stars: 24h Open-Page Activity Engine & 60s Catch Window
+  // ---------------------------------------------------------------------------
+
+  function formatDurationHMS(ms) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    return (
+      String(hrs).padStart(2, '0') +
+      ':' +
+      String(mins).padStart(2, '0') +
+      ':' +
+      String(secs).padStart(2, '0')
+    );
+  }
+
+  function formatElapsedHMS(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    return (
+      String(hrs).padStart(2, '0') +
+      ':' +
+      String(mins).padStart(2, '0') +
+      ':' +
+      String(secs).padStart(2, '0')
+    );
+  }
+
+  function getStarShortKey(tierId) {
+    return 'stars.short' + tierId.charAt(0).toUpperCase() + tierId.slice(1);
+  }
+
+  function initStarScheduleGrid() {
+    dom.starScheduleGrid.innerHTML = '';
+    dom.starSlots = Object.create(null);
+
+    Storage.STAR_TIERS.forEach((tier) => {
+      const slot = document.createElement('div');
+      slot.className = 'star-slot star-' + tier.id;
+      slot.dataset.starSlot = tier.id;
+
+      const top = document.createElement('div');
+      top.className = 'star-slot-top';
+
+      const ident = document.createElement('span');
+      ident.className = 'star-slot-ident';
+
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('class', 'star-slot-svg');
+      svg.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', STAR_SVG_PATH);
+      svg.appendChild(path);
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'star-slot-name';
+
+      ident.appendChild(svg);
+      ident.appendChild(nameEl);
+
+      const tagEl = document.createElement('span');
+      tagEl.className = 'star-slot-tag tag-hours';
+
+      top.appendChild(ident);
+      top.appendChild(tagEl);
+
+      const timeEl = document.createElement('div');
+      timeEl.className = 'star-slot-time';
+      timeEl.textContent = '--:--:--';
+
+      const bar = document.createElement('div');
+      bar.className = 'star-slot-bar';
+      const barFill = document.createElement('span');
+      barFill.className = 'star-slot-bar-fill';
+      bar.appendChild(barFill);
+
+      slot.appendChild(top);
+      slot.appendChild(timeEl);
+      slot.appendChild(bar);
+      dom.starScheduleGrid.appendChild(slot);
+
+      dom.starSlots[tier.id] = {
+        slot,
+        nameEl,
+        tagEl,
+        timeEl,
+        barFill,
+      };
+    });
+  }
+
+  function renderStarSchedule(now) {
+    const cycle = appState.activityCycle;
+    if (!cycle) return;
+
+    const activeStar = cycle.activeStar && now < cycle.activeStar.expiresAt ? cycle.activeStar : null;
+    const hoursShort = I18n.t('stars.hoursShort');
+
+    // Determine the very next upcoming star in this 24h cycle
+    let nextUpcomingId = null;
+    for (let i = 0; i < Storage.STAR_TIERS.length; i++) {
+      const tier = Storage.STAR_TIERS[i];
+      if (!cycle.spawnedInCycle[tier.id]) {
+        nextUpcomingId = tier.id;
+        break;
+      }
+    }
+
+    for (let i = 0; i < Storage.STAR_TIERS.length; i++) {
+      const tier = Storage.STAR_TIERS[i];
+      const refs = dom.starSlots[tier.id];
+      if (!refs) continue;
+
+      const prevThreshold = i === 0 ? 0 : Storage.STAR_TIERS[i - 1].thresholdMs;
+      const isLive = Boolean(activeStar && activeStar.type === tier.id);
+      const isSpawned = Boolean(cycle.spawnedInCycle[tier.id]);
+      const isCaught = Boolean(cycle.caughtInCycle && cycle.caughtInCycle[tier.id]);
+      const isNext = !isLive && tier.id === nextUpcomingId;
+
+      refs.nameEl.textContent = I18n.t(getStarShortKey(tier.id));
+      refs.slot.title =
+        I18n.t('stars.' + tier.id) +
+        ' (' +
+        I18n.t('stars.tooltipSuffix') +
+        ' ' +
+        tier.hours +
+        ' ' +
+        hoursShort +
+        ')';
+
+      refs.slot.classList.toggle('is-live', isLive);
+      refs.slot.classList.toggle('is-next', isNext);
+      refs.slot.classList.toggle('is-done', !isLive && isSpawned);
+      refs.slot.classList.toggle('is-caught', !isLive && isSpawned && isCaught);
+      refs.slot.classList.toggle('is-missed', !isLive && isSpawned && !isCaught);
+
+      if (isLive) {
+        const remMs = Math.max(0, activeStar.expiresAt - now);
+        const secs = Math.ceil(remMs / 1000);
+        const pct = Math.min(100, Math.max(0, (remMs / Storage.STAR_DURATION_MS) * 100));
+        refs.tagEl.className = 'star-slot-tag tag-live';
+        refs.tagEl.textContent = I18n.t('stars.liveBadge');
+        refs.timeEl.textContent = secs + 's';
+        refs.barFill.style.width = pct.toFixed(1) + '%';
+      } else if (!isSpawned) {
+        const remMs = Math.max(0, tier.thresholdMs - cycle.elapsedMs);
+        refs.timeEl.textContent = formatDurationHMS(remMs);
+
+        if (isNext) {
+          refs.tagEl.className = 'star-slot-tag tag-next';
+          refs.tagEl.textContent = I18n.t('stars.nextBadge');
+          const segLen = Math.max(1, tier.thresholdMs - prevThreshold);
+          const segProgress = Math.min(
+            100,
+            Math.max(0, ((cycle.elapsedMs - prevThreshold) / segLen) * 100)
+          );
+          refs.barFill.style.width = segProgress.toFixed(1) + '%';
+        } else {
+          refs.tagEl.className = 'star-slot-tag tag-hours';
+          refs.tagEl.textContent = tier.hours + (I18n.getLanguage() === 'de' ? 'h' : 'h');
+          const totalPct = Math.min(100, Math.max(0, (cycle.elapsedMs / tier.thresholdMs) * 100));
+          refs.barFill.style.width = totalPct.toFixed(1) + '%';
+        }
+      } else {
+        refs.tagEl.className = 'star-slot-tag tag-hours';
+        refs.tagEl.textContent = tier.hours + 'h';
+        refs.timeEl.textContent = isCaught
+          ? '✓ ' + I18n.t('stars.caughtShort')
+          : I18n.t('stars.missedShort');
+        refs.barFill.style.width = isCaught ? '100%' : '0%';
+      }
+    }
+  }
+
+  function renderChronosStarUI(now) {
+    const cycle = appState.activityCycle;
+    if (!cycle) return;
+
+    // Display clock clamped visually at 24:00:00 while Rhodium's 60s window is active
+    const displayMs = Math.min(cycle.elapsedMs, Storage.CYCLE_DURATION_MS);
+    dom.activityClock.textContent = formatElapsedHMS(displayMs);
+    renderStarSchedule(now);
+
+    const star = cycle.activeStar;
+    if (!star || now >= star.expiresAt) {
+      dom.chronosStarDock.classList.add('hidden');
+      document.title = I18n.t('meta.title');
+      return;
+    }
+
+    const remainingMs = Math.max(0, star.expiresAt - now);
+    const ratioRemaining = Math.min(1, remainingMs / Storage.STAR_DURATION_MS);
+    const secsLeft = Math.ceil(remainingMs / 1000);
+    const starLabel = I18n.t('stars.' + star.type);
+
+    dom.chronosStarBtn.className = 'chronos-star-btn star-' + star.type;
+    dom.chronosStarName.textContent = starLabel;
+    dom.chronosStarCountdown.textContent = secsLeft + 's';
+    dom.starRingProgress.style.strokeDashoffset = String(
+      STAR_RING_CIRCUMFERENCE * (1 - ratioRemaining)
+    );
+    dom.chronosStarDock.classList.remove('hidden');
+    document.title = '★ ' + starLabel + ' · ZERO TO N';
+  }
+
+  function tickActivityEngine() {
+    const cycle = appState.activityCycle;
+    if (!cycle) return;
+
+    const now = Date.now();
+    const delta = Math.max(0, now - appState.runtimeLastTickAt);
+    appState.runtimeLastTickAt = now;
+
+    // Variant B: elapsed time counts whenever the page is open (foreground or background)
+    cycle.elapsedMs += delta;
+    cycle.lastHeartbeatAt = now;
+
+    // Accumulate cumulative active online time for player stats profile
+    appState.pendingActiveTimeMs += delta;
+    if (now - appState.lastActivePersistAt >= 15000 && appState.pendingActiveTimeMs > 0) {
+      const chunk = appState.pendingActiveTimeMs;
+      appState.pendingActiveTimeMs = 0;
+      appState.lastActivePersistAt = now;
+      if (appState.localUser) {
+        Storage.recordActiveTime(appState.localUser.userId, chunk);
+      }
+    }
+
+    let shouldPersist = now - appState.lastCyclePersistAt >= 5000;
+
+    // 1. Check if active star expired after its 60-second window
+    if (cycle.activeStar && now >= cycle.activeStar.expiresAt) {
+      cycle.activeStar = null;
+      shouldPersist = true;
+      showInfoToast('stars.missedTitle', 'stars.missedBody');
+    }
+
+    // 2. Check each star threshold in chronological order (1h, 3h, 6h, 12h, 24h)
+    for (let i = 0; i < Storage.STAR_TIERS.length; i++) {
+      const tier = Storage.STAR_TIERS[i];
+      if (!cycle.spawnedInCycle[tier.id]) {
+        const remainingToSpawnMs = tier.thresholdMs - cycle.elapsedMs;
+
+        // Play short acoustic countdown beep once per second for the final 3 seconds (3, 2, 1)
+        if (remainingToSpawnMs > 0 && remainingToSpawnMs <= 3000) {
+          const secLeft = Math.ceil(remainingToSpawnMs / 1000);
+          if (secLeft >= 1 && secLeft <= 3) {
+            const beepKey = tier.id + '_' + secLeft;
+            if (appState.lastCountdownBeepKey !== beepKey) {
+              appState.lastCountdownBeepKey = beepKey;
+              Extras.playCountdownBeep(secLeft, appState.soundEnabled);
+            }
+          }
+        }
+
+        if (cycle.elapsedMs >= tier.thresholdMs) {
+          cycle.spawnedInCycle[tier.id] = true;
+          appState.lastCountdownBeepKey = null;
+          const overshootMs = cycle.elapsedMs - tier.thresholdMs;
+          const spawnedAt = now - overshootMs;
+          const expiresAt = spawnedAt + Storage.STAR_DURATION_MS;
+          if (now < expiresAt) {
+            cycle.activeStar = {
+              type: tier.id,
+              spawnedAt,
+              expiresAt,
+              isDevTest: false,
+            };
+            Extras.playStarSpawnChime(appState.soundEnabled);
+          }
+          shouldPersist = true;
+        }
+      }
+    }
+
+    // 3. Reset the 24h cycle ONLY AFTER Rhodium has been caught OR its 60s window expired
+    if (
+      cycle.spawnedInCycle.rhodium &&
+      !cycle.activeStar &&
+      cycle.elapsedMs >= Storage.CYCLE_DURATION_MS
+    ) {
+      appState.activityCycle = Storage.resetActivityCycle();
+      appState.lastCyclePersistAt = now;
+      renderChronosStarUI(now);
+      return;
+    }
+
+    if (shouldPersist) {
+      Storage.saveActivityCycle(cycle);
+      appState.lastCyclePersistAt = now;
+    }
+
+    renderChronosStarUI(now);
+  }
+
+  async function handleStarCatch() {
+    if (appState.starCatchBusy) return;
+    const cycle = appState.activityCycle;
+    if (!cycle || !cycle.activeStar) return;
+
+    const now = Date.now();
+    if (now >= cycle.activeStar.expiresAt) {
+      tickActivityEngine();
+      return;
+    }
+
+    appState.starCatchBusy = true;
+    try {
+      const caughtStar = cycle.activeStar;
+      const actor = getActiveActor();
+      const result = await Storage.registerStarCatch({
+        userId: actor.userId,
+        userName: actor.name,
+        starType: caughtStar.type,
+      });
+
+      if (!result.success) {
+        if (result.errorType) handleFirebaseError(result.errorType);
+        return;
+      }
+
+      cycle.activeStar = null;
+      if (!caughtStar.isDevTest) {
+        cycle.caughtInCycle = cycle.caughtInCycle || {};
+        cycle.caughtInCycle[caughtStar.type] = true;
+      }
+
+      // If this was the real 24h Rhodium star, reset the 24h cycle cleanly now that it's caught
+      if (
+        !caughtStar.isDevTest &&
+        cycle.spawnedInCycle.rhodium &&
+        cycle.elapsedMs >= Storage.CYCLE_DURATION_MS
+      ) {
+        appState.activityCycle = Storage.resetActivityCycle();
+      } else {
+        Storage.saveActivityCycle(cycle);
+      }
+      appState.lastCyclePersistAt = Date.now();
+
+      renderChronosStarUI(Date.now());
+      await refreshAllData();
+
+      const starName = I18n.t('stars.' + caughtStar.type);
+      if (result.newlyUnlockedThemes && result.newlyUnlockedThemes.length > 0) {
+        const themeName = I18n.t('header.themes.' + result.newlyUnlockedThemes[0]);
+        showInfoToast(
+          '✨ ' + I18n.t('header.themeUnlockedTitle'),
+          themeName + ' (' + starName + ')',
+          true
+        );
+      } else {
+        showInfoToast(
+          '★ ' + I18n.t('stars.caughtTitle'),
+          starName + ' ' + I18n.t('stars.caughtBody'),
+          true
+        );
+      }
+    } finally {
+      appState.starCatchBusy = false;
+    }
+  }
+
+  function startActivityEngine() {
+    appState.activityCycle = Storage.getActivityCycle();
+    appState.runtimeLastTickAt = Date.now();
+    appState.lastCyclePersistAt = Date.now();
+
+    // Clear any stale expired star from an earlier closed session before ticking
+    if (
+      appState.activityCycle.activeStar &&
+      Date.now() >= appState.activityCycle.activeStar.expiresAt
+    ) {
+      appState.activityCycle.activeStar = null;
+      Storage.saveActivityCycle(appState.activityCycle);
+    }
+
+    renderChronosStarUI(Date.now());
+
+    if (appState.activityIntervalId) {
+      clearInterval(appState.activityIntervalId);
+    }
+    appState.activityIntervalId = setInterval(tickActivityEngine, 250);
+
+    document.addEventListener('visibilitychange', () => {
+      tickActivityEngine();
+    });
+
+    window.addEventListener('beforeunload', () => {
+      if (appState.activityCycle) {
+        Storage.saveActivityCycle(appState.activityCycle);
+      }
+      if (appState.localUser && appState.pendingActiveTimeMs > 0) {
+        Storage.recordActiveTime(appState.localUser.userId, appState.pendingActiveTimeMs);
+        appState.pendingActiveTimeMs = 0;
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Cooldown Visuals (1s standard / 5s celebration)
+  // ---------------------------------------------------------------------------
+
+  function resetButtonReadyState() {
+    dom.clickBtn.disabled = false;
+    dom.clickBtn.classList.remove('is-celebration');
+    dom.clickBtnLabel.textContent = I18n.t('hero.clickButton');
+    dom.clickBtnSub.textContent = I18n.t('hero.clickHint');
+    dom.btnRingProgress.style.strokeDashoffset = '0';
+    dom.btnProgressBar.style.width = '0%';
+  }
+
+  function stopCooldownAnimation() {
+    if (appState.cooldown.rafId) {
+      cancelAnimationFrame(appState.cooldown.rafId);
+      appState.cooldown.rafId = null;
+    }
+    appState.cooldown.endTime = 0;
+    appState.cooldown.totalMs = 0;
+    appState.cooldown.isCelebration = false;
+    resetButtonReadyState();
+  }
+
+  function startCooldownAnimation(remainingMs, totalMs, isCelebration) {
+    if (appState.cooldown.rafId) {
+      cancelAnimationFrame(appState.cooldown.rafId);
+      appState.cooldown.rafId = null;
+    }
+
+    if (remainingMs <= 0) {
+      resetButtonReadyState();
+      return;
+    }
+
+    appState.cooldown.endTime = Date.now() + remainingMs;
+    appState.cooldown.totalMs = Math.max(totalMs || remainingMs, 100);
+    appState.cooldown.isCelebration = Boolean(isCelebration);
+
+    dom.clickBtn.disabled = true;
+    dom.clickBtn.classList.toggle('is-celebration', appState.cooldown.isCelebration);
+
+    function frame() {
+      const leftMs = appState.cooldown.endTime - Date.now();
+      if (leftMs <= 0) {
+        const wasCelebration = appState.cooldown.isCelebration;
+        stopCooldownAnimation();
+        if (wasCelebration && appState.activeCelebration) {
+          hideCelebration();
+        }
+        return;
+      }
+
+      const ratioRemaining = Math.min(1, Math.max(0, leftMs / appState.cooldown.totalMs));
+      const ratioElapsed = 1 - ratioRemaining;
+      const secs = (leftMs / 1000).toFixed(1) + 's';
+
+      // Ring fills smoothly back to ready; bottom bar sweeps from 0% to 100%
+      dom.btnRingProgress.style.strokeDashoffset = String(RING_CIRCUMFERENCE * ratioRemaining);
+      dom.btnProgressBar.style.width = (ratioElapsed * 100).toFixed(1) + '%';
+
+      if (appState.cooldown.isCelebration) {
+        dom.clickBtnLabel.textContent = I18n.t('hero.celebrationWait') + ' · ' + secs;
+        dom.clickBtnSub.textContent = I18n.t('celebration.cooldownNote');
+
+        if (appState.activeCelebration) {
+          dom.celebrationCountdownText.textContent =
+            I18n.t('celebration.cooldownNote') + ': ' + secs;
+          dom.celebrationBarFill.style.width = (ratioRemaining * 100).toFixed(1) + '%';
+        }
+      } else {
+        dom.clickBtnLabel.textContent = I18n.t('hero.cooldownWait') + ' ' + secs;
+        dom.clickBtnSub.textContent = I18n.t('hero.clickHint');
+      }
+
+      appState.cooldown.rafId = requestAnimationFrame(frame);
+    }
+
+    appState.cooldown.rafId = requestAnimationFrame(frame);
+  }
+
+  async function syncActiveActorCooldown() {
+    const actor = getActiveActor();
+    const cd = await Storage.getPlayerCooldown(actor.userId);
+    if (cd.remainingMs > 0) {
+      startCooldownAnimation(cd.remainingMs, cd.totalMs, cd.isCelebration);
+    } else {
+      stopCooldownAnimation();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Firebase Error Handling & Automatic Standby Mode (Spark Plan Protection)
+  // ---------------------------------------------------------------------------
+
+  function handleFirebaseError(errorType) {
+    if (errorType === 'permission') {
+      showInfoToast('hero.errorPermissionTitle', 'hero.errorPermissionBody');
+    } else if (errorType === 'quota') {
+      showInfoToast('hero.errorQuotaTitle', 'hero.errorQuotaBody');
+    } else if (errorType === 'offline') {
+      showInfoToast('hero.errorOfflineTitle', 'hero.errorOfflineBody');
+    } else {
+      showInfoToast('hero.errorGenericTitle', 'hero.errorGenericBody');
+    }
+  }
+
+  function enterStandbyMode(showBanner) {
+    if (appState.idleTimerId) {
+      clearTimeout(appState.idleTimerId);
+      appState.idleTimerId = null;
+    }
+    Storage.enterStandby();
+    if (showBanner && dom.standbyBanner) {
+      dom.standbyBanner.classList.remove('hidden');
+    }
+  }
+
+  function resetIdleStandbyTimer() {
+    if (appState.idleTimerId) {
+      clearTimeout(appState.idleTimerId);
+    }
+    if (document.visibilityState === 'hidden') return;
+    appState.idleTimerId = setTimeout(() => {
+      enterStandbyMode(true);
+    }, IDLE_STANDBY_MS);
+  }
+
+  function wakeFromStandby() {
+    const wasStandby = Storage.isStandby();
+    Storage.exitStandby();
+    if (dom.standbyBanner) {
+      dom.standbyBanner.classList.add('hidden');
+    }
+    resetIdleStandbyTimer();
+    if (wasStandby) {
+      refreshAllData({ force: false }).catch(() => {});
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Data Loading & Click Handling
+  // ---------------------------------------------------------------------------
+
+  async function refreshAllData(options) {
+    const opts = options || {};
+    const force = Boolean(opts.force);
+    try {
+      const [counterState, hofResult, leaderboardData, playerProgress] = await Promise.all([
+        Storage.getCounterState(),
+        Storage.getHallOfFame({ rarity: appState.hofRarityFilter, force }),
+        Storage.getLeaderboard({ currentUserId: appState.localUser.userId, force }),
+        Storage.getPlayerProgress(appState.localUser.userId),
+      ]);
+
+      const highlights = await Storage.getHighlights();
+
+      appState.counterState = {
+        ...counterState,
+        totalHoFCount: hofResult.totalLoaded,
+      };
+      appState.hofEntries = hofResult.entries;
+      appState.hofTotalLoaded = hofResult.totalLoaded;
+      appState.hofHasMore = hofResult.hasMore;
+      appState.leaderboardData = leaderboardData;
+      appState.highlights = highlights;
+      appState.playerProgress = playerProgress;
+
+      syncThemeSwatchTooltips();
+      renderCounterAndStats();
+      renderHallOfFame();
+      renderLeaderboard();
+      renderRulesOverview();
+      renderProgressTab();
+    } catch (err) {
+      handleFirebaseError(
+        err && err.code && String(err.code).toLowerCase().includes('permission')
+          ? 'permission'
+          : !navigator.onLine
+            ? 'offline'
+            : 'unknown'
+      );
+    }
+  }
+
+  function triggerCounterFlash(rarity) {
+    dom.globalCounter.classList.remove(
+      'tick-pop',
+      'hit-bronze',
+      'hit-silver',
+      'hit-gold',
+      'hit-legendary'
+    );
+    // Force reflow so rapid animations restart cleanly
+    void dom.globalCounter.offsetWidth;
+    dom.globalCounter.classList.add('tick-pop');
+    if (rarity) {
+      dom.globalCounter.classList.add('hit-' + rarity);
+    }
+
+    setTimeout(() => {
+      dom.globalCounter.classList.remove('tick-pop');
+    }, 170);
+
+    if (rarity) {
+      setTimeout(() => {
+        dom.globalCounter.classList.remove('hit-' + rarity);
+      }, 2400);
+    }
+  }
+
+  async function handleClick() {
+    if (appState.clickBusy || dom.clickBtn.disabled) return;
+    wakeFromStandby();
+    appState.clickBusy = true;
+
+    try {
+      const actor = getActiveActor();
+      const result = await Storage.registerClick({
+        userId: actor.userId,
+        userName: actor.name,
+      });
+
+      if (!result.success) {
+        if (result.reason === 'cooldown') {
+          startCooldownAnimation(result.remainingMs, result.totalMs, result.isCelebration);
+        } else if (result.errorType) {
+          handleFirebaseError(result.errorType);
+        }
+        return;
+      }
+
+      await refreshAllData({ force: Boolean(result.hofEntry || result.batonOverwrote99) });
+      triggerCounterFlash(result.rarity);
+
+      // Audio & Particle feedback
+      if (result.hofEntry) {
+        Extras.playRarityChord(result.rarity, result.isCombo, appState.soundEnabled);
+        Extras.burstParticles(result.rarity, result.isCombo, appState.fxEnabled, dom.globalCounter);
+      } else {
+        Extras.playClickTick(appState.soundEnabled);
+        if (result.luckyHitEnding) {
+          Extras.playLuckySpark(appState.soundEnabled);
+          Extras.burstParticles('lucky', false, appState.fxEnabled, dom.globalCounter);
+        }
+      }
+
+      if (result.hofEntry) {
+        showCelebration({
+          number: result.number,
+          ruleIds: result.matchedRuleIds,
+          rarity: result.rarity,
+          isCombo: result.isCombo,
+          batonOverwrote99: result.batonOverwrote99,
+          batonBlocked01: result.batonBlocked01,
+          hofEntry: result.hofEntry,
+        });
+      } else if (result.batonBlocked01) {
+        showInfoToast('batonNotice.blocked01Title', 'batonNotice.blocked01Body');
+      } else if (result.luckyHitEnding) {
+        showInfoToast(
+          I18n.t('progressView.luckyHitToastTitle'),
+          I18n.t('progressView.luckyHitToastBody')
+            .replace('{end}', result.luckyHitEnding)
+            .replace('{n}', I18n.formatNumber(result.number)),
+          true
+        );
+      } else if (result.assistFor) {
+        showInfoToast(
+          I18n.t('progressView.assistToastTitle'),
+          I18n.t('progressView.assistToastBody').replace(
+            '{n}',
+            I18n.formatNumber(result.assistFor.nextNumber)
+          ),
+          true
+        );
+      } else if (result.unlockedEventBadge) {
+        showInfoToast(
+          result.unlockedEventBadge.icon + ' ' + I18n.t('progressView.eventUnlockedTitle'),
+          I18n.t('progressView.events.' + result.unlockedEventBadge.id + '.name'),
+          true
+        );
+      } else if (result.reachedWorldEra) {
+        showInfoToast(
+          '🌍 ' + I18n.t('progressView.eraUnlockedToastTitle'),
+          I18n.t('progressView.eraUnlockedToastBody').replace(
+            '{n}',
+            I18n.formatNumber(result.reachedWorldEra)
+          ),
+          true
+        );
+      } else if (result.newlyUnlockedThemes && result.newlyUnlockedThemes.length > 0) {
+        showInfoToast(
+          '✨ ' + I18n.t('header.themeUnlockedTitle'),
+          I18n.t('header.themes.' + result.newlyUnlockedThemes[0]),
+          true
+        );
+      } else if (result.reachedClickMilestone) {
+        const fact = I18n.t('progressView.milestoneFacts.' + result.reachedClickMilestone);
+        showInfoToast('🎯 ' + I18n.t('progressView.milestoneToastTitle'), fact, true);
+      } else if (result.newlyCompletedQuests && result.newlyCompletedQuests.length > 0) {
+        const qKeyMap = {
+          clicks: 'progressView.questClicksTitle',
+          hits: 'progressView.questHitTitle',
+          stars: 'progressView.questStarTitle',
+        };
+        showInfoToast(
+          '✓ ' + I18n.t('progressView.questDoneToastTitle'),
+          I18n.t(qKeyMap[result.newlyCompletedQuests[0]] || 'progressView.questClicksTitle'),
+          true
+        );
+      }
+
+      // If a prestige theme or World Era unlocked alongside a special number, also show toast right after or note it
+      if (result.hofEntry && result.newlyUnlockedThemes && result.newlyUnlockedThemes.length > 0) {
+        const names = result.newlyUnlockedThemes
+          .map((tid) => I18n.t('header.themes.' + tid))
+          .join(', ');
+        setTimeout(() => {
+          showInfoToast('✨ ' + I18n.t('header.themeUnlockedTitle'), names, true);
+        }, 1200);
+      } else if (result.hofEntry && result.reachedWorldEra) {
+        setTimeout(() => {
+          showInfoToast(
+            '🌍 ' + I18n.t('progressView.eraUnlockedToastTitle'),
+            I18n.t('progressView.eraUnlockedToastBody').replace(
+              '{n}',
+              I18n.formatNumber(result.reachedWorldEra)
+            ),
+            true
+          );
+        }, 1200);
+      }
+
+      startCooldownAnimation(result.cooldownMs, result.cooldownMs, result.isCelebration);
+    } finally {
+      appState.clickBusy = false;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Event Binding
+  // ---------------------------------------------------------------------------
+
+  function switchLanguage(lang) {
+    const normalized = Storage.saveLanguage(lang);
+    I18n.setLanguage(normalized);
+    applyStaticTranslations();
+    renderCounterAndStats();
+    renderHallOfFame();
+    renderLeaderboard();
+    renderRulesOverview();
+    renderProgressTab();
+    if (appState.activeCelebration) {
+      renderCelebrationContent();
+    }
+    if (appState.activeRuleInfo) {
+      renderRuleInfoModal();
+    }
+    renderChronosStarUI(Date.now());
+    if (appState.cooldown.endTime <= Date.now()) {
+      resetButtonReadyState();
+    }
+  }
+
+  async function commitPlayerName() {
+    const raw = dom.playerNameInput.value;
+    const trimmed = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 20);
+    if (!trimmed || trimmed === appState.localUser.name) {
+      dom.playerNameInput.value = appState.localUser.name;
+      return;
+    }
+    const updated = await Storage.updatePlayerName(appState.localUser.userId, trimmed);
+    appState.localUser.name = updated.name;
+    dom.playerNameInput.value = updated.name;
+
+    if (updated.errorType) {
+      handleFirebaseError(updated.errorType);
+      return;
+    }
+
+    dom.nameSavedIndicator.textContent = I18n.t('header.nameSaved');
+    dom.nameSavedIndicator.classList.add('visible');
+    if (appState.nameSavedBadgeTimer) clearTimeout(appState.nameSavedBadgeTimer);
+    appState.nameSavedBadgeTimer = setTimeout(() => {
+      dom.nameSavedIndicator.classList.remove('visible');
+    }, 1600);
+
+    await refreshAllData({ force: true });
+  }
+
+  function bindEvents() {
+    // Central click button, Chronos Star catcher, and Standby resume banner
+    dom.clickBtn.addEventListener('click', handleClick);
+    dom.chronosStarBtn.addEventListener('click', handleStarCatch);
+    if (dom.standbyBanner) {
+      dom.standbyBanner.addEventListener('click', wakeFromStandby);
+    }
+
+    // Automatic Standby on tab hidden / 3-min inactivity
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        enterStandbyMode(false);
+      } else {
+        wakeFromStandby();
+      }
+    });
+
+    const onUserInteraction = () => {
+      if (Storage.isStandby()) {
+        wakeFromStandby();
+      } else {
+        resetIdleStandbyTimer();
+      }
+    };
+    document.addEventListener('pointerdown', onUserInteraction, { passive: true });
+    document.addEventListener('keydown', onUserInteraction, { passive: true });
+
+    // Spacebar shortcut when not typing in an input + Escape to close modals
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (appState.activeRuleInfo) {
+          closeRuleInfoModal();
+        }
+        dismissNameHint();
+        return;
+      }
+      if (e.code !== 'Space' && e.key !== ' ') return;
+      if (appState.activeRuleInfo) return;
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'SELECT') {
+        return;
+      }
+      e.preventDefault();
+      handleClick();
+    });
+
+    // Rule info modal closing
+    dom.ruleModalClose.addEventListener('click', closeRuleInfoModal);
+    dom.ruleInfoModal.addEventListener('click', (e) => {
+      if (e.target === dom.ruleInfoModal) {
+        closeRuleInfoModal();
+      }
+    });
+
+    // One-time player name hint dismissal
+    dom.nameHintClose.addEventListener('click', dismissNameHint);
+    dom.playerNameInput.addEventListener('focus', dismissNameHint);
+
+    // Unlock Web Audio silently on first user interaction so background-tab alerts work reliably
+    const unlockAudioOnce = () => {
+      Extras.ensureAudioContext();
+    };
+    document.addEventListener('pointerdown', unlockAudioOnce, { once: true });
+    document.addEventListener('keydown', unlockAudioOnce, { once: true });
+
+    // Theme color swatches
+    dom.themeSwatches.forEach((swatch) => {
+      swatch.addEventListener('click', () => {
+        applyTheme(swatch.dataset.themeChoice);
+      });
+    });
+
+    // Sound toggle (click ticks + rarity chords + 3-2-1 alert)
+    dom.soundToggleBtn.addEventListener('click', () => {
+      appState.soundEnabled = Storage.saveSoundEnabled(!appState.soundEnabled);
+      updateSoundToggleUI();
+      if (appState.soundEnabled) {
+        Extras.playTone(784, 0.09, 0.11, 0);
+      }
+    });
+
+    // Particle / Confetti FX toggle
+    dom.fxToggleBtn.addEventListener('click', () => {
+      appState.fxEnabled = Storage.saveFxEnabled(!appState.fxEnabled);
+      updateFxToggleUI();
+      if (appState.fxEnabled) {
+        Extras.burstParticles('silver', false, true, dom.fxToggleBtn);
+      }
+    });
+
+    // Celebration Share Text / PNG / Engrave buttons
+    dom.celebrationShareText.addEventListener('click', async () => {
+      if (!appState.activeCelebration || !appState.activeCelebration.hofEntry) return;
+      const text = Extras.buildShareText(appState.activeCelebration.hofEntry, I18n, Rules);
+      await Extras.copyToClipboard(text);
+      showInfoToast('hallOfFame.shareCopiedTitle', 'hallOfFame.shareCopiedBody');
+    });
+
+    dom.celebrationSharePng.addEventListener('click', () => {
+      if (!appState.activeCelebration || !appState.activeCelebration.hofEntry) return;
+      if (Extras.downloadTrophyPng(appState.activeCelebration.hofEntry, I18n, Rules)) {
+        showInfoToast('hallOfFame.sharePngDoneTitle', 'hallOfFame.sharePngDoneBody');
+      }
+    });
+
+    dom.celebrationEngraveBtn.addEventListener('click', async () => {
+      if (!appState.activeCelebration || !appState.activeCelebration.hofEntry) return;
+      await promptAndSaveEngraving(appState.activeCelebration.hofEntry);
+    });
+
+    // Profile Backup & Device Transfer buttons
+    dom.backupCopyBtn.addEventListener('click', async () => {
+      const backup = await Storage.exportProfileBackup();
+      const code = Extras.encodeTransferCode(backup);
+      await Extras.copyToClipboard(code);
+      showInfoToast('progressView.backupCopiedTitle', 'progressView.backupCopiedBody');
+    });
+
+    dom.backupDownloadBtn.addEventListener('click', async () => {
+      const backup = await Storage.exportProfileBackup();
+      const fname = 'zeroton-backup-' + backup.user.name.replace(/[^a-z0-9_-]/gi, '') + '.json';
+      if (Extras.downloadJsonFile(fname, backup)) {
+        showInfoToast('progressView.backupExportDoneTitle', 'progressView.backupExportDoneBody');
+      }
+    });
+
+    dom.backupImportBtn.addEventListener('click', async () => {
+      try {
+        const decoded = Extras.decodeTransferCode(dom.backupImportInput.value);
+        const restored = await Storage.importProfileBackup(decoded);
+        appState.localUser = restored.user;
+        dom.playerNameInput.value = restored.user.name;
+        if (restored.prefs && restored.prefs.lang) {
+          I18n.setLanguage(restored.prefs.lang);
+        }
+        appState.soundEnabled = Storage.getSoundEnabled();
+        appState.fxEnabled = Storage.getFxEnabled();
+        await refreshAllData();
+        applyStaticTranslations();
+        applyTheme(Storage.getSavedTheme());
+        dom.backupImportInput.value = '';
+        showInfoToast('progressView.backupImportOkTitle', 'progressView.backupImportOkBody');
+      } catch (_err) {
+        showInfoToast('progressView.backupImportErrTitle', 'progressView.backupImportErrBody');
+      }
+    });
+
+    // Language toggle
+    dom.langButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchLanguage(btn.dataset.lang);
+      });
+    });
+
+    // Player name editing (STRICTLY on blur or Enter — never on every keystroke!)
+    dom.playerNameInput.addEventListener('blur', () => {
+      commitPlayerName();
+    });
+    dom.playerNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        dom.playerNameInput.blur();
+      }
+    });
+
+    // Tabs (uses 20s cache — no redundant Firebase downloads on rapid tab switching)
+    dom.tabButtons.forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const target = btn.dataset.tab;
+        appState.activeTab = target;
+
+        dom.tabButtons.forEach((b) => {
+          const isTarget = b.dataset.tab === target;
+          b.classList.toggle('active', isTarget);
+          b.setAttribute('aria-selected', String(isTarget));
+        });
+
+        Object.keys(dom.tabPanels).forEach((key) => {
+          dom.tabPanels[key].classList.toggle('active', key === target);
+        });
+
+        if (target === 'hof' || target === 'leaderboard' || target === 'progress') {
+          await refreshAllData({ force: false });
+        }
+      });
+    });
+
+    // Hall of Fame rarity filters (filters cached entries with 0 extra Firebase reads)
+    dom.hofFilterButtons.forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        appState.hofRarityFilter = btn.dataset.rarity;
+        dom.hofFilterButtons.forEach((b) => {
+          b.classList.toggle('active', b.dataset.rarity === appState.hofRarityFilter);
+        });
+        const hofResult = await Storage.getHallOfFame({
+          rarity: appState.hofRarityFilter,
+        });
+        appState.hofEntries = hofResult.entries;
+        appState.hofTotalLoaded = hofResult.totalLoaded;
+        appState.hofHasMore = hofResult.hasMore;
+        renderHallOfFame();
+      });
+    });
+
+    // Hall of Fame "Load older entries" pagination
+    if (dom.hofLoadMoreBtn) {
+      dom.hofLoadMoreBtn.addEventListener('click', async () => {
+        if (appState.hofLoadingMore || !appState.hofHasMore) return;
+        appState.hofLoadingMore = true;
+        renderHallOfFame();
+        try {
+          const hofResult = await Storage.getHallOfFame({
+            rarity: appState.hofRarityFilter,
+            loadOlder: true,
+          });
+          appState.hofEntries = hofResult.entries;
+          appState.hofTotalLoaded = hofResult.totalLoaded;
+          appState.hofHasMore = hofResult.hasMore;
+          appState.highlights = await Storage.getHighlights();
+          appState.counterState.totalHoFCount = hofResult.totalLoaded;
+          renderCounterAndStats();
+        } catch (_err) {
+          handleFirebaseError(!navigator.onLine ? 'offline' : 'unknown');
+        } finally {
+          appState.hofLoadingMore = false;
+          renderHallOfFame();
+        }
+      });
+    }
+
+    // Celebration close button
+    dom.celebrationClose.addEventListener('click', hideCelebration);
+
+    // Privacy / Consent banner actions (DSGVO Opt-In & Revocation)
+    dom.consentAcceptBtn.addEventListener('click', () => {
+      const rec = Storage.saveConsentRecord(true);
+      dom.consentBanner.classList.add('hidden');
+      applyConsentState(rec);
+      showInfoToast('footer.vcEnabledTitle', 'footer.vcEnabledBody');
+    });
+
+    dom.consentEssentialBtn.addEventListener('click', () => {
+      const hadCounter = Boolean(Storage.getConsentRecord() && Storage.getConsentRecord().visitorCounter);
+      const rec = Storage.saveConsentRecord(false);
+      dom.consentBanner.classList.add('hidden');
+      applyConsentState(rec);
+      if (hadCounter) {
+        showInfoToast('footer.vcRevokedTitle', 'footer.vcRevokedBody');
+      }
+    });
+
+    dom.privacySettingsBtn.addEventListener('click', () => {
+      dom.consentBanner.classList.remove('hidden');
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Device Detection (Smartphone / Tablet / Desktop)
+  // ---------------------------------------------------------------------------
+
+  function detectDeviceMode() {
+    const ua = (navigator.userAgent || '').toLowerCase();
+    const width = window.innerWidth || document.documentElement.clientWidth || 1280;
+    const isCoarsePointer =
+      typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const hasTouch = (navigator.maxTouchPoints || 0) > 0 || isCoarsePointer;
+
+    // Detect iPadOS 13+ reporting Macintosh UA with multi-touch
+    const isIpad =
+      ua.includes('ipad') || (ua.includes('macintosh') && (navigator.maxTouchPoints || 0) > 1);
+    const isAndroidTablet = ua.includes('android') && !ua.includes('mobile');
+    const isPhoneUA = /iphone|ipod|android.*mobile|windows phone|mobile/.test(ua);
+
+    if (isPhoneUA || (hasTouch && width <= 640) || width <= 640) {
+      return 'mobile';
+    }
+    if (isIpad || isAndroidTablet || ua.includes('tablet') || (hasTouch && width <= 1180)) {
+      return 'tablet';
+    }
+    return 'desktop';
+  }
+
+  function applyDeviceMode() {
+    const mode = detectDeviceMode();
+    const root = document.documentElement;
+    root.dataset.device = mode;
+    root.classList.toggle('device-mobile', mode === 'mobile');
+    root.classList.toggle('device-tablet', mode === 'tablet');
+    root.classList.toggle('device-desktop', mode === 'desktop');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Bootstrap
+  // ---------------------------------------------------------------------------
+
+  async function init() {
+    applyDeviceMode();
+    window.addEventListener('resize', applyDeviceMode);
+    window.addEventListener('orientationchange', applyDeviceMode);
+
+    cacheDom();
+    initStarScheduleGrid();
+
+    // 1. Language, Theme & Sound initialization
+    let lang = Storage.getSavedLanguage();
+    if (!lang) {
+      lang = I18n.detectBrowserLanguage();
+      Storage.saveLanguage(lang);
+    }
+    I18n.setLanguage(lang);
+
+    appState.soundEnabled = Storage.getSoundEnabled();
+    appState.fxEnabled = Storage.getFxEnabled();
+    applyTheme(Storage.getSavedTheme());
+
+    // 2. Local anonymous user profile
+    appState.localUser = Storage.getOrCreateLocalUser();
+    dom.playerNameInput.value = appState.localUser.name;
+
+    // 3. Apply translations & static rule overview
+    applyStaticTranslations();
+    renderRulesOverview();
+
+    // 4. Privacy / consent banner (DSGVO Opt-In) + one-time name hint (first visit)
+    const consentRecord = Storage.getConsentRecord();
+    if (!consentRecord) {
+      dom.consentBanner.classList.remove('hidden');
+    } else {
+      applyConsentState(consentRecord);
+    }
+    if (!Storage.hasSeenNameHint()) {
+      dom.nameHintPopover.classList.remove('hidden');
+      dom.nameControl.classList.add('has-hint');
+    }
+
+    // 5. Subscribe EXCLUSIVELY to /state/c for ultra-lean real-time counter updates
+    appState.counterUnsubscribe = Storage.subscribeCounter(
+      ({ count, liveKpm }) => {
+        const prev = appState.counterState ? appState.counterState.count : 0;
+        appState.counterState = {
+          ...(appState.counterState || { totalHoFCount: 0 }),
+          count,
+          liveKpm,
+        };
+        renderCounterAndStats();
+        if (count > prev && !appState.clickBusy) {
+          triggerCounterFlash(null);
+        }
+      },
+      (errorType) => {
+        handleFirebaseError(errorType);
+      }
+    );
+
+    // 6. Load initial lists & personal progress (cached 20s) + start standby & activity engines
+    await refreshAllData({ force: true });
+    await syncActiveActorCooldown();
+    startActivityEngine();
+    resetIdleStandbyTimer();
+
+    // 7. Wire up UI listeners
+    bindEvents();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }

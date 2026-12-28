@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <link rel="canonical" href="https://fennertech.github.io/zeroton/">
+  <title>ZERO TO N — Globaler Endlos-Zähler</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('zeroton_theme_v1');
+        if (t && ['cyan', 'amber', 'emerald', 'violet', 'light', 'matrix', 'plasma', 'solar', 'rhodium'].indexOf(t) !== -1) {
+          document.documentElement.dataset.theme = t;
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow" aria-hidden="true"></div>
+  <canvas id="fx-canvas" class="fx-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <!-- HEADER -->
+    <header class="site-header">
+      <div class="brand" aria-label="Zero To N">
+        <div class="brand-main-row">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <h1 class="brand-title">
+            <span class="brand-word">ZERO</span>
+            <span class="brand-word brand-to">TO</span>
+            <span class="brand-n">N</span>
+          </h1>
+        </div>
+        <p class="brand-credit">
+          © 2026 Marco Fenner AKA '<a href="mailto:datenschrauber@gmail.com" class="brand-mail-link">Datenschrauber</a>'
+        </p>
+      </div>
+
+      <div class="header-controls">
+        <div class="name-control-wrap">
+          <div class="name-control" id="name-control">
+            <label for="player-name-input" class="sr-only" data-i18n="header.nameLabel">Spielername ändern</label>
+            <span class="name-icon" data-i18n="header.nameTag" aria-hidden="true">NAME</span>
+            <input
+              type="text"
+              id="player-name-input"
+              class="name-input"
+              maxlength="20"
+              autocomplete="nickname"
+              spellcheck="false"
+              placeholder="Dein Spielername..."
+            >
+            <span class="name-edit-icon" aria-hidden="true">✎</span>
+            <span id="name-saved-indicator" class="name-saved" aria-live="polite"></span>
+          </div>
+
+          <!-- One-time onboarding callout for editable player name -->
+          <div id="name-hint-popover" class="name-hint-popover hidden" role="dialog" aria-labelledby="name-hint-title">
+            <span class="name-hint-arrow" aria-hidden="true"></span>
+            <div class="name-hint-header">
+              <strong id="name-hint-title" class="name-hint-title" data-i18n="header.nameHintTitle">Dein Spielername</strong>
+              <button type="button" id="name-hint-close" class="name-hint-dismiss" data-i18n="header.nameHintDismiss">Alles klar</button>
+            </div>
+            <p class="name-hint-text" data-i18n="header.nameHintText"></p>
+          </div>
+        </div>
+
+        <div class="theme-picker" role="group" aria-label="Farbschema wählen" id="theme-picker">
+          <button type="button" class="theme-swatch swatch-cyan active" data-theme-choice="cyan" aria-pressed="true" title="Neon Cyan"></button>
+          <button type="button" class="theme-swatch swatch-amber" data-theme-choice="amber" aria-pressed="false" title="Amber Glow"></button>
+          <button type="button" class="theme-swatch swatch-emerald" data-theme-choice="emerald" aria-pressed="false" title="Smaragd"></button>
+          <button type="button" class="theme-swatch swatch-violet" data-theme-choice="violet" aria-pressed="false" title="Ultraviolett"></button>
+          <button type="button" class="theme-swatch swatch-light" data-theme-choice="light" aria-pressed="false" title="Helles Design"></button>
+          <span class="theme-divider" aria-hidden="true"></span>
+          <button type="button" class="theme-swatch theme-prestige swatch-matrix is-locked" data-theme-choice="matrix" data-prestige="true" aria-pressed="false" title="Matrix Code"></button>
+          <button type="button" class="theme-swatch theme-prestige swatch-plasma is-locked" data-theme-choice="plasma" data-prestige="true" aria-pressed="false" title="Plasma Surge"></button>
+          <button type="button" class="theme-swatch theme-prestige swatch-solar is-locked" data-theme-choice="solar" data-prestige="true" aria-pressed="false" title="Solar Gold"></button>
+          <button type="button" class="theme-swatch theme-prestige swatch-rhodium is-locked" data-theme-choice="rhodium" data-prestige="true" aria-pressed="false" title="Rhodium Prism"></button>
+        </div>
+
+        <div class="lang-switch" role="group" aria-label="Sprache umschalten" id="lang-switch">
+          <button type="button" class="lang-btn" data-lang="de" aria-pressed="true">DE</button>
+          <span class="lang-sep" aria-hidden="true">|</span>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN STAGE -->
+    <main class="main-content">
+      <!-- CHRONOMETER HERO -->
+      <section class="chronos-stage" aria-labelledby="counter-heading">
+        <div class="chronos-bezel" id="chronos-bezel">
+          <span class="corner tl" aria-hidden="true"></span>
+          <span class="corner tr" aria-hidden="true"></span>
+          <span class="corner bl" aria-hidden="true"></span>
+          <span class="corner br" aria-hidden="true"></span>
+
+          <div class="stage-meta-top">
+            <span id="counter-heading" class="telemetry-label" data-i18n="hero.globalCounterLabel">GLOBALER ZÄHLER</span>
+            <div class="stage-meta-pills">
+              <span class="activity-pill" id="activity-timer-pill">
+                <span class="activity-icon" aria-hidden="true">⏱</span>
+                <span data-i18n="hero.activityLabel">Aktiv</span>
+                <strong id="activity-clock" class="activity-clock">00:00:00</strong>
+              </span>
+              <span class="streak-pill hidden" id="streak-pill">
+                <span aria-hidden="true">🔥</span>
+                <strong id="streak-pill-value">1 Tag</strong>
+              </span>
+              <span class="tempo-pill hidden" id="tempo-pill">
+                <span aria-hidden="true">⚡</span>
+                <strong id="tempo-pill-value">0/Min</strong>
+              </span>
+              <span class="event-pill hidden" id="event-pill">
+                <span id="event-pill-icon" aria-hidden="true">🚀</span>
+                <strong id="event-pill-name"></strong>
+              </span>
+              <span class="mystery-pill">
+                <span class="mystery-dot" aria-hidden="true"></span>
+                <span data-i18n="hero.mysteryActive">Mystery-Zahl aktiv</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- CHRONOS STAR CATCHER (appears for 60s at 1h / 3h / 6h / 12h / 24h) -->
+          <div id="chronos-star-dock" class="chronos-star-dock hidden" aria-live="polite">
+            <button type="button" id="chronos-star-btn" class="chronos-star-btn star-iron">
+              <span class="star-ring-wrap" aria-hidden="true">
+                <svg class="star-ring-svg" viewBox="0 0 48 48">
+                  <circle class="star-ring-track" cx="24" cy="24" r="21"></circle>
+                  <circle id="star-ring-progress" class="star-ring-fill" cx="24" cy="24" r="21"></circle>
+                </svg>
+                <svg class="star-glyph-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2.2l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.1l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.2z"/>
+                </svg>
+              </span>
+              <span class="star-info-col">
+                <span id="chronos-star-name" class="star-name">Eisen-Stern</span>
+                <span class="star-cta-row">
+                  <span data-i18n="stars.catchAction">JETZT FANGEN!</span>
+                  <span id="chronos-star-countdown" class="star-countdown">60s</span>
+                </span>
+              </span>
+            </button>
+          </div>
+
+          <div class="counter-display-wrap">
+            <div id="global-counter" class="counter-display" aria-live="polite" aria-atomic="true">0</div>
+            <div id="counter-words" class="counter-words" aria-live="polite">null</div>
+          </div>
+
+          <div class="telemetry-stats">
+            <div class="stat-chip">
+              <span class="stat-label" data-i18n="hero.yourClicks">Deine Klicks</span>
+              <span id="stat-user-clicks" class="stat-value">0</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-label" data-i18n="hero.yourHallEntries">Deine Treffer</span>
+              <span id="stat-user-hits" class="stat-value">0</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-label" data-i18n="hero.totalMilestones">Ruhmeshalle</span>
+              <span id="stat-total-hof" class="stat-value">0</span>
+            </div>
+          </div>
+
+          <!-- NEXT-SPECIAL RADAR (shown only when a non-mystery special number is <= 5 clicks away) -->
+          <div id="radar-banner" class="radar-banner hidden" role="status" aria-live="polite">
+            <span class="radar-pulse" aria-hidden="true"></span>
+            <span id="radar-text" class="radar-text"></span>
+          </div>
+
+          <!-- STANDBY BANNER (shown after 3 min inactivity to save Spark connection slots) -->
+          <button type="button" id="standby-banner" class="standby-banner hidden" role="status">
+            <span aria-hidden="true">⏸</span>
+            <span data-i18n="hero.standbyPaused">Pausiert (Standby) – Klicke zum Fortsetzen</span>
+          </button>
+
+          <!-- CENTRAL CLICK BUTTON WITH RING & PROGRESS BAR -->
+          <div class="trigger-zone">
+            <button type="button" id="click-btn" class="click-btn" aria-live="off">
+              <span class="btn-ring-wrap" aria-hidden="true">
+                <svg class="btn-ring-svg" viewBox="0 0 36 36">
+                  <circle class="btn-ring-track" cx="18" cy="18" r="15"></circle>
+                  <circle id="btn-ring-progress" class="btn-ring-fill" cx="18" cy="18" r="15"></circle>
+                </svg>
+                <span class="btn-ring-core">+1</span>
+              </span>
+              <span class="btn-label-group">
+                <span id="click-btn-label" class="btn-main-text" data-i18n="hero.clickButton">+1 ZÄHLEN</span>
+                <span id="click-btn-sub" class="btn-sub-text" data-i18n="hero.clickHint">Klicken oder Leertaste drücken</span>
+              </span>
+              <span class="btn-progress-track" aria-hidden="true">
+                <span id="btn-progress-bar" class="btn-progress-fill"></span>
+              </span>
+            </button>
+          </div>
+
+          <!-- TIME STARS 24H COUNTDOWN SCHEDULE -->
+          <div class="star-schedule" aria-label="Time Stars 24h Schedule">
+            <div class="star-schedule-head">
+              <div class="star-schedule-title-group">
+                <span class="star-schedule-title" data-i18n="stars.scheduleLabel">ZEIT-STERNE · 24H-ZYKLUS</span>
+                <span class="star-schedule-note" data-i18n="stars.scheduleOpenTabHint"></span>
+              </div>
+              <div class="schedule-toggles">
+                <button
+                  type="button"
+                  id="fx-toggle-btn"
+                  class="sound-toggle-btn is-on"
+                  aria-pressed="true"
+                  title="Effekte umschalten"
+                >
+                  <span id="fx-toggle-icon" aria-hidden="true">✨</span>
+                  <span id="fx-toggle-text" class="sound-toggle-text" data-i18n="stars.fxOnLabel">Effekte an</span>
+                </button>
+                <button
+                  type="button"
+                  id="sound-toggle-btn"
+                  class="sound-toggle-btn is-on"
+                  aria-pressed="true"
+                  title="Ton umschalten"
+                >
+                  <span id="sound-toggle-icon" aria-hidden="true">🔊</span>
+                  <span id="sound-toggle-text" class="sound-toggle-text" data-i18n="stars.soundOnLabel">Ton &amp; 3-2-1 an</span>
+                </button>
+              </div>
+            </div>
+            <div id="star-schedule-grid" class="star-schedule-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TABS NAVIGATION & CONTENT -->
+      <section class="tabs-section" aria-label="Game views">
+        <div class="tabs-nav" role="tablist">
+          <button
+            type="button"
+            class="tab-btn active"
+            role="tab"
+            id="tab-btn-hof"
+            aria-selected="true"
+            aria-controls="panel-hof"
+            data-tab="hof"
+          >
+            <span data-i18n="tabs.hallOfFame">Ruhmeshalle</span>
+            <span id="tab-count-hof" class="tab-badge">0</span>
+          </button>
+
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="tab-btn-leaderboard"
+            aria-selected="false"
+            aria-controls="panel-leaderboard"
+            data-tab="leaderboard"
+          >
+            <span data-i18n="tabs.leaderboard">Rangliste</span>
+            <span id="tab-count-players" class="tab-badge">0</span>
+          </button>
+
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="tab-btn-rules"
+            aria-selected="false"
+            aria-controls="panel-rules"
+            data-tab="rules"
+          >
+            <span data-i18n="tabs.rules">Regelwerk (31)</span>
+            <span id="tab-count-codex" class="tab-badge">0/31</span>
+          </button>
+
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="tab-btn-progress"
+            aria-selected="false"
+            aria-controls="panel-progress"
+            data-tab="progress"
+          >
+            <span data-i18n="tabs.progress">Fortschritt</span>
+            <span id="tab-count-quests" class="tab-badge">0/3</span>
+          </button>
+        </div>
+
+        <!-- PANEL 1: HALL OF FAME -->
+        <div id="panel-hof" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-hof">
+          <div id="hof-highlights" class="hof-highlights hidden"></div>
+          <div class="panel-toolbar">
+            <div class="rarity-filters" id="hof-filters" role="group" aria-label="Filter rarity">
+              <button type="button" class="filter-pill active" data-rarity="all" data-i18n="rarities.all">Alle</button>
+              <button type="button" class="filter-pill rarity-bronze" data-rarity="bronze" data-i18n="rarities.bronze">Bronze</button>
+              <button type="button" class="filter-pill rarity-silver" data-rarity="silver" data-i18n="rarities.silver">Silber</button>
+              <button type="button" class="filter-pill rarity-gold" data-rarity="gold" data-i18n="rarities.gold">Gold</button>
+              <button type="button" class="filter-pill rarity-legendary" data-rarity="legendary" data-i18n="rarities.legendary">Legendär</button>
+            </div>
+            <span class="hof-info-tip" data-i18n="hallOfFame.infoTip"></span>
+          </div>
+          <div id="hof-list" class="hof-list"></div>
+          <div id="hof-load-more-wrap" class="hof-load-more-wrap hidden">
+            <button type="button" id="hof-load-more-btn" class="dev-btn dev-btn-subtle" data-i18n="hallOfFame.loadOlderBtn">
+              Ältere Einträge laden
+            </button>
+          </div>
+        </div>
+
+        <!-- PANEL 2: LEADERBOARD -->
+        <div id="panel-leaderboard" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-leaderboard">
+          <div id="rival-tracker" class="rival-tracker hidden"></div>
+          <div class="leaderboard-rule-banner" data-i18n="leaderboard.rankingRule"></div>
+          <div id="leaderboard-container" class="leaderboard-wrap"></div>
+        </div>
+
+        <!-- PANEL 3: RULES (31) + COLLECTOR CODEX -->
+        <div id="panel-rules" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-rules">
+          <div class="codex-bar-card">
+            <div class="codex-bar-head">
+              <span class="codex-title" data-i18n="rulesView.codexTitle">DEIN 31ER-SAMMEL-KODEX</span>
+              <span id="codex-counter" class="codex-counter">0 / 31 entdeckt</span>
+            </div>
+            <div class="codex-track">
+              <div id="codex-fill" class="codex-fill" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="rules-header-info">
+            <p class="rules-intro" data-i18n="rulesView.intro"></p>
+            <div class="rules-baton-box">
+              <span class="baton-icon" aria-hidden="true">⚡</span>
+              <span data-i18n="rulesView.batonInfo"></span>
+            </div>
+          </div>
+          <div id="rules-grid" class="rules-grid"></div>
+        </div>
+
+        <!-- PANEL 4: PROGRESS (Seasonal Event, Daily Quests, Lucky Number, Personal Stats, World Eras, Backup) -->
+        <div id="panel-progress" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-progress">
+          <div class="progress-stack">
+            <!-- Seasonal Calendar Event -->
+            <section id="seasonal-event-block" class="progress-block hidden">
+              <div id="seasonal-event-card" class="seasonal-event-card"></div>
+            </section>
+
+            <!-- Daily Mini-Quests -->
+            <section class="progress-block">
+              <div class="progress-block-head">
+                <div>
+                  <h2 class="progress-block-title" data-i18n="progressView.questsTitle">TAGES-AUFGABEN</h2>
+                  <p class="progress-block-sub" data-i18n="progressView.questsSubtitle"></p>
+                </div>
+                <span class="progress-total-pill">
+                  <span data-i18n="progressView.questsCompletedTotal">Erledigte Aufgaben gesamt:</span>
+                  <strong id="quests-completed-total">0</strong>
+                </span>
+              </div>
+              <div id="daily-quests-grid" class="quests-grid"></div>
+            </section>
+
+            <!-- Personal Lucky Number of the Day (00-99) -->
+            <section class="progress-block">
+              <div class="progress-block-head">
+                <div>
+                  <h2 class="progress-block-title" data-i18n="progressView.luckyTitle">GLÜCKSZAHL DES TAGES (00–99)</h2>
+                  <p class="progress-block-sub" data-i18n="progressView.luckySubtitle"></p>
+                </div>
+                <span class="progress-total-pill">
+                  <span data-i18n="progressView.luckyHitsLabel">Glückstreffer gesamt:</span>
+                  <strong id="lucky-hits-total">0</strong>
+                </span>
+              </div>
+              <div id="lucky-number-box" class="lucky-box"></div>
+            </section>
+
+            <!-- Personal Stats Profile -->
+            <section class="progress-block">
+              <div class="progress-block-head">
+                <h2 class="progress-block-title" data-i18n="progressView.statsTitle">DEIN STATISTIK-PROFIL</h2>
+              </div>
+              <div id="personal-stats-grid" class="stats-profile-grid"></div>
+            </section>
+
+            <!-- World Eras Chronicle -->
+            <section class="progress-block">
+              <div class="progress-block-head">
+                <div>
+                  <h2 class="progress-block-title" data-i18n="progressView.erasTitle">WELT-ÄREN · GEMEINSCHAFTS-CHRONIK</h2>
+                  <p class="progress-block-sub" data-i18n="progressView.erasSubtitle"></p>
+                </div>
+              </div>
+              <div id="world-eras-list" class="eras-grid"></div>
+            </section>
+
+            <!-- Profile Backup & Device Transfer -->
+            <section class="progress-block">
+              <div class="progress-block-head">
+                <div>
+                  <h2 class="progress-block-title" data-i18n="progressView.backupTitle">PROFIL-BACKUP &amp; GERÄTE-TRANSFER</h2>
+                  <p class="progress-block-sub" data-i18n="progressView.backupSubtitle"></p>
+                </div>
+              </div>
+              <div class="backup-card">
+                <div class="backup-actions-row">
+                  <button type="button" id="backup-copy-btn" class="dev-btn" data-i18n="progressView.backupCopyBtn">Transfer-Code kopieren</button>
+                  <button type="button" id="backup-download-btn" class="dev-btn dev-btn-subtle" data-i18n="progressView.backupDownloadBtn">JSON herunterladen</button>
+                </div>
+                <div class="backup-import-row">
+                  <input
+                    type="text"
+                    id="backup-import-input"
+                    class="dev-input"
+                    spellcheck="false"
+                    autocomplete="off"
+                    placeholder="Transfer-Code (ZTN1-...) einfügen"
+                  >
+                  <button type="button" id="backup-import-btn" class="dev-btn" data-i18n="progressView.backupImportBtn">Wiederherstellen</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- SUBTLE YOUTUBE PROMO BANNER (Datenschrauber) -->
+      <section class="promo-section" aria-label="Datenschrauber YouTube">
+        <a
+          href="https://www.youtube.com/@Datenschrauber"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="promo-card"
+        >
+          <div class="promo-media">
+            <img
+              id="promo-banner-img"
+              src="Datenschrauber.jpg"
+              alt="Datenschrauber YouTube-Kanal – Nova und Piko auf audiovisuellen Reisen durch den Datenstrom"
+              class="promo-img"
+              loading="lazy"
+            >
+          </div>
+          <div class="promo-body">
+            <span class="promo-kicker" data-i18n="promo.kicker">YOUTUBE-KANAL</span>
+            <h2 class="promo-title" data-i18n="promo.title">Datenschrauber – Willkommen in der Matrix!</h2>
+            <p class="promo-desc" data-i18n="promo.desc"></p>
+            <span class="promo-cta" data-i18n="promo.cta">Zum YouTube-Kanal ↗</span>
+          </div>
+        </a>
+      </section>
+    </main>
+
+    <!-- FOOTER & COLLAPSIBLE DEV-TEST BAR -->
+    <footer class="site-footer">
+      <!-- Subtle Visitor Counter Bar (loaded strictly after user consent; paused on localhost/file://) -->
+      <div id="visitor-counter-bar" class="visitor-counter-bar hidden" aria-label="Fennertech-Besucher">
+        <span class="vc-tag" data-i18n="footer.vcLabel">FENNERTECH-BESUCHER</span>
+        <span id="vc-live-fields" class="vc-live-fields">
+          <span class="vc-item"><span data-i18n="footer.vcOnline">Online</span>: <strong class="BZonline">—</strong></span>
+          <span class="vc-sep" aria-hidden="true">·</span>
+          <span class="vc-item"><span data-i18n="footer.vcToday">Heute</span>: <strong class="BZheute">—</strong></span>
+          <span class="vc-sep" aria-hidden="true">·</span>
+          <span class="vc-item"><span data-i18n="footer.vcYesterday">Gestern</span>: <strong class="BZgestern">—</strong></span>
+          <span class="vc-sep" aria-hidden="true">·</span>
+          <span class="vc-item"><span data-i18n="footer.vcTotal">Gesamt</span>: <strong class="BZgesamt">—</strong></span>
+          <span class="vc-sep" aria-hidden="true">·</span>
+          <span class="vc-item"><span data-i18n="footer.vcSince">Seit</span>: <strong class="BZseit">—</strong></span>
+        </span>
+        <span id="vc-local-note" class="vc-local-note hidden" data-i18n="footer.vcLocalNote">Lokal-Vorschau (zählt erst online auf fennertech.github.io)</span>
+      </div>
+
+      <div class="footer-top">
+        <div class="footer-left">
+          <span class="footer-tagline" data-i18n="footer.tagline">Minimalistischer Open-End-Zähler · Global Live</span>
+          <span class="footer-sep" aria-hidden="true">·</span>
+          <a href="impressum.html" class="footer-legal-link" data-i18n="footer.imprintLink">Impressum &amp; Datenschutz</a>
+          <span class="footer-sep" aria-hidden="true">·</span>
+          <button type="button" id="privacy-settings-btn" class="footer-legal-btn" data-i18n="footer.privacySettings">Datenschutzeinstellungen</button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- CELEBRATION OVERLAY / TOAST -->
+  <div id="celebration-toast" class="celebration-toast hidden" role="status" aria-live="polite">
+    <div class="celebration-inner">
+      <div class="celebration-top">
+        <div class="celebration-badges">
+          <span id="celebration-rarity-badge" class="rarity-badge"></span>
+          <span id="celebration-combo-badge" class="combo-badge hidden"></span>
+        </div>
+        <button type="button" id="celebration-close" class="celebration-close" aria-label="Close">×</button>
+      </div>
+
+      <div class="celebration-body">
+        <div class="celebration-kicker" data-i18n="celebration.title">SONDERZAHL GETROFFEN!</div>
+        <div id="celebration-number" class="celebration-number">0</div>
+        <div id="celebration-rules" class="celebration-rules"></div>
+        <div id="celebration-note" class="celebration-note hidden"></div>
+        <div id="celebration-actions" class="celebration-actions">
+          <button type="button" id="celebration-share-text" class="pin-sig-btn">📋 <span data-i18n="hallOfFame.shareTextBtn">Teilen</span></button>
+          <button type="button" id="celebration-share-png" class="pin-sig-btn">🖼 <span data-i18n="hallOfFame.sharePngBtn">PNG</span></button>
+          <button type="button" id="celebration-engrave-btn" class="pin-sig-btn hidden">✍ <span data-i18n="hallOfFame.engraveBtn">Gravur</span></button>
+        </div>
+      </div>
+
+      <div class="celebration-footer">
+        <span id="celebration-countdown-text" class="celebration-countdown"></span>
+        <div class="celebration-bar-track">
+          <div id="celebration-bar-fill" class="celebration-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUBTLE BATON / SYSTEM NOTICE TOAST -->
+  <div id="info-toast" class="info-toast hidden" role="status" aria-live="polite">
+    <strong id="info-toast-title" class="info-toast-title"></strong>
+    <span id="info-toast-body" class="info-toast-body"></span>
+  </div>
+
+  <!-- RULE EXPLANATION MODAL -->
+  <div id="rule-info-modal" class="rule-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rule-modal-title">
+    <div class="rule-modal">
+      <div class="rule-modal-head">
+        <div class="rule-modal-meta">
+          <span class="rule-modal-kicker" data-i18n="ruleInfo.kicker">ZAHLEN-WISSEN</span>
+          <span id="rule-modal-id" class="rule-id">R01</span>
+          <span id="rule-modal-rarity" class="rarity-badge"></span>
+        </div>
+        <button type="button" id="rule-modal-close" class="celebration-close" aria-label="Close">×</button>
+      </div>
+
+      <h2 id="rule-modal-title" class="rule-modal-title"></h2>
+
+      <div id="rule-modal-hit-context" class="rule-modal-hit hidden">
+        <span data-i18n="ruleInfo.hitContextLabel">Getroffene Zahl</span>:
+        <strong id="rule-modal-hit-number"></strong>
+      </div>
+
+      <p id="rule-modal-explain" class="rule-modal-explain"></p>
+
+      <div class="rule-modal-examples-box">
+        <span class="rule-modal-examples-label" data-i18n="ruleInfo.examplesLabel">Beispiele</span>
+        <div id="rule-modal-examples" class="rule-modal-examples"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRIVACY / CONSENT BANNER (DSGVO & TDDDG Opt-In for Visitor Counter) -->
+  <aside id="consent-banner" class="consent-banner hidden" role="dialog" aria-labelledby="consent-title">
+    <div class="consent-content">
+      <div class="consent-text-group">
+        <h2 id="consent-title" class="consent-title" data-i18n="consent.title">Datenschutz &amp; lokale Speicherung</h2>
+        <p class="consent-text">
+          <span data-i18n="consent.text"></span>
+          <a href="impressum.html#datenschutz" class="consent-more-link" data-i18n="consent.moreLink">Impressum &amp; Datenschutz</a>
+        </p>
+      </div>
+      <div class="consent-actions">
+        <button type="button" id="consent-essential-btn" class="consent-btn consent-btn-secondary" data-i18n="consent.acceptEssential">
+          Nur notwendige
+        </button>
+        <button type="button" id="consent-accept-btn" class="consent-btn" data-i18n="consent.acceptAll">
+          Alle akzeptieren (inkl. Besucherzähler)
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <script src="i18n.js" defer></script>
+  <script src="rules.js" defer></script>
+  <script src="extras.js" defer></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

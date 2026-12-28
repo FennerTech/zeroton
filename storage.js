@@ -1,0 +1,1651 @@
+/**
+ * ZeroToN — Firebase Realtime Database Data Access Layer (Spark-Plan Optimized)
+ *
+ * Architecture highlights:
+ * - Live onValue() ONLY on /state/c (~8 bytes per click)
+ * - Short-key cloud nodes: /state, /hallOfFame, /players/{uid}, /eras
+ * - One-time bounded get() queries with 20s client cache & "Load older" pagination
+ * - Conflict-free runTransaction() on /state and atomic increment(1) on /players/{uid}
+ * - Automatic standby via goOffline(db) / goOnline(db) to stay well within 100 connections
+ * - Personal progression (codex, daily quests, streak, themes, lucky number, time stars cycle)
+ *   stored locally in localStorage at 0 bytes of Firebase bandwidth
+ */
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
+import {
+  getDatabase,
+  ref,
+  get,
+  set,
+  update,
+  push,
+  remove,
+  runTransaction,
+  onValue,
+  query,
+  orderByChild,
+  limitToLast,
+  endBefore,
+  increment,
+  goOffline,
+  goOnline,
+} from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-database.js';
+
+const firebaseConfig = {
+  apiKey: 'AIzaSyDcUZR9yoV5NswqzBqD7EIueaygN58MJNo',
+  authDomain: 'zeroton-954a0.firebaseapp.com',
+  databaseURL: 'https://zeroton-954a0-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'zeroton-954a0',
+  storageBucket: 'zeroton-954a0.firebasestorage.app',
+  messagingSenderId: '644972894362',
+  appId: '1:644972894362:web:403eaf0dfa3560ba0c2723',
+};
+
+const firebaseApp = initializeApp(firebaseConfig);
+const db = getDatabase(firebaseApp);
+
+// ---------------------------------------------------------------------------
+// Constants & LocalStorage Keys
+// ---------------------------------------------------------------------------
+
+const KEYS = {
+  USER: 'zeroton_user_profile_v1',
+  PERSONAL: 'zeroton_personal_progress_v1',
+  COOLDOWN: 'zeroton_cooldown_v1',
+  LANG: 'zeroton_lang_v1',
+  THEME: 'zeroton_theme_v1',
+  SOUND: 'zeroton_sound_enabled_v1',
+  FX: 'zeroton_fx_enabled_v1',
+  CONSENT: 'zeroton_consent_timestamp_v1',
+  CONSENT_PREFS: 'zeroton_consent_v2',
+  NAME_HINT: 'zeroton_name_hint_seen_v1',
+  ACTIVITY_CYCLE: 'zeroton_activity_cycle_v1',
+};
+
+const STANDARD_COOLDOWN_MS = 1000;
+const CELEBRATION_COOLDOWN_MS = 5000;
+const MYSTERY_MIN_STEP = 200;
+const MYSTERY_MAX_STEP = 500;
+
+const HOUR_MS = 3600 * 1000;
+const STAR_DURATION_MS = 60 * 1000;
+const CYCLE_DURATION_MS = 24 * HOUR_MS;
+
+const CACHE_TTL_MS = 20 * 1000; // 20s short-term cache for lists
+const ERAS_CACHE_TTL_MS = 60 * 1000; // 60s cache for rare global eras
+const HOF_PAGE_SIZE = 50;
+const LEADERBOARD_LIMIT = 50;
+const SEVEN_DAYS_MS = 7 * 24 * 3600 * 1000;
+
+const STAR_TIERS = [
+  { id: 'iron', shortKey: 'i', hours: 1, thresholdMs: 1 * HOUR_MS },
+  { id: 'copper', shortKey: 'co', hours: 3, thresholdMs: 3 * HOUR_MS },
+  { id: 'silver', shortKey: 's', hours: 6, thresholdMs: 6 * HOUR_MS },
+  { id: 'gold', shortKey: 'g', hours: 12, thresholdMs: 12 * HOUR_MS },
+  { id: 'rhodium', shortKey: 'r', hours: 24, thresholdMs: 24 * HOUR_MS },
+];
+
+const STAR_SHORT_MAP = {
+  iron: 'i',
+  copper: 'co',
+  silver: 's',
+  gold: 'g',
+  rhodium: 'r',
+};
+
+const VALID_STAR_TYPES = new Set(STAR_TIERS.map((t) => t.id));
+const BASE_THEMES = ['cyan', 'amber', 'emerald', 'violet', 'light'];
+const PRESTIGE_THEMES = ['matrix', 'plasma', 'solar', 'rhodium'];
+const VALID_THEMES = new Set(BASE_THEMES.concat(PRESTIGE_THEMES));
+
+const WORLD_ERAS = [1000, 10000, 100000, 1000000, 10000000];
+const CLICK_MILESTONES = [25, 100, 250, 500, 1000, 2500, 5000, 10000];
+const DAILY_TARGETS = { clicks: 25, hits: 1, stars: 1 };
+
+// ---------------------------------------------------------------------------
+// In-Memory Cache & Live Connection State
+// ---------------------------------------------------------------------------
+
+const cache = {
+  counter: 0,
+  counterLoaded: false,
+  hofEntries: [], // Descending by timestamp (newest first)
+  hofFetchedAt: 0,
+  hofOldestTimestamp: null,
+  hofHasMore: false,
+  leaderboardRaw: null,
+  leaderboardFetchedAt: 0,
+  eras: {},
+  erasFetchedAt: 0,
+  liveClickEvents: [], // In-memory timestamps of global counter increments in last 60s
+  isStandby: false,
+};
+
+function getRulesEngine() {
+  if (window.ZeroToN && window.ZeroToN.Rules) {
+    return window.ZeroToN.Rules;
+  }
+  throw new Error('ZeroToN.Rules must be loaded before storage.js');
+}
+
+function randomInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function generateUserId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(8);
+    crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return 'usr_' + hex;
+  }
+  return 'usr_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+}
+
+function sanitizeName(rawName, fallback) {
+  // Enforce max 20 characters to match Firebase Security Rules
+  const cleaned = String(rawName || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 20);
+  return cleaned || (fallback ? String(fallback).slice(0, 20) : 'Player');
+}
+
+function createEmptyStars() {
+  return { iron: 0, copper: 0, silver: 0, gold: 0, rhodium: 0 };
+}
+
+function parseCloudStars(raw) {
+  const base = createEmptyStars();
+  if (!raw || typeof raw !== 'object') return base;
+  base.iron = Math.max(0, Math.floor(Number(raw.i ?? raw.iron) || 0));
+  base.copper = Math.max(0, Math.floor(Number(raw.co ?? raw.copper) || 0));
+  base.silver = Math.max(0, Math.floor(Number(raw.s ?? raw.silver) || 0));
+  base.gold = Math.max(0, Math.floor(Number(raw.g ?? raw.gold) || 0));
+  base.rhodium = Math.max(0, Math.floor(Number(raw.r ?? raw.rhodium) || 0));
+  return base;
+}
+
+function getLocalDateKey(dateObj) {
+  const d = dateObj || new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
+function getYesterdayDateKey() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return getLocalDateKey(d);
+}
+
+function classifyFirebaseError(err) {
+  const code = String((err && (err.code || err.message)) || '').toLowerCase();
+  if (code.includes('permission_denied') || code.includes('permission-denied')) {
+    return 'permission';
+  }
+  if (
+    code.includes('quota') ||
+    code.includes('limit') ||
+    code.includes('max_connections') ||
+    code.includes('too_many')
+  ) {
+    return 'quota';
+  }
+  if (
+    code.includes('network') ||
+    code.includes('disconnected') ||
+    code.includes('offline') ||
+    code.includes('unavailable') ||
+    !navigator.onLine
+  ) {
+    return 'offline';
+  }
+  return 'unknown';
+}
+
+// ---------------------------------------------------------------------------
+// Standby Connection Control (Protects 100-connection Spark limit)
+// ---------------------------------------------------------------------------
+
+function enterStandby() {
+  if (cache.isStandby) return;
+  cache.isStandby = true;
+  try {
+    goOffline(db);
+  } catch (_err) {
+    // ignore
+  }
+}
+
+function exitStandby() {
+  if (!cache.isStandby) return;
+  cache.isStandby = false;
+  try {
+    goOnline(db);
+  } catch (_err) {
+    // ignore
+  }
+}
+
+function isStandby() {
+  return cache.isStandby;
+}
+
+function invalidateListCaches() {
+  cache.hofFetchedAt = 0;
+  cache.leaderboardFetchedAt = 0;
+}
+
+function recordLiveCounterDelta(delta) {
+  const now = Date.now();
+  const cutoff = now - 60000;
+  cache.liveClickEvents = cache.liveClickEvents.filter((ts) => ts >= cutoff);
+  const clamped = Math.min(30, Math.max(0, delta));
+  for (let i = 0; i < clamped; i++) {
+    cache.liveClickEvents.push(now);
+  }
+  if (cache.liveClickEvents.length > 300) {
+    cache.liveClickEvents = cache.liveClickEvents.slice(-300);
+  }
+}
+
+function getLiveKpm() {
+  const cutoff = Date.now() - 60000;
+  let count = 0;
+  for (let i = cache.liveClickEvents.length - 1; i >= 0; i--) {
+    if (cache.liveClickEvents[i] >= cutoff) count++;
+    else break;
+  }
+  return count;
+}
+
+// ---------------------------------------------------------------------------
+// Local Personal Progression & Preferences (0 Firebase traffic)
+// ---------------------------------------------------------------------------
+
+function createDefaultPersonalProgress() {
+  return {
+    clicks: 0,
+    hofCount: 0,
+    stars: createEmptyStars(),
+    discoveredRules: {},
+    bestCombo: 0,
+    bestRarity: null,
+    signatureHit: null,
+    totalActiveMs: 0,
+    streak: { current: 0, best: 0, lastActiveDate: null },
+    daily: {
+      date: getLocalDateKey(),
+      clicks: 0,
+      hits: 0,
+      stars: 0,
+      done: { clicks: false, hits: false, stars: false },
+      completedTotal: 0,
+    },
+    unlockedThemes: [],
+    eraBadges: [],
+    eventBadges: [],
+    assists: 0,
+    luckyHits: 0,
+    luckyDaily: { date: null, ending: null },
+    lastClickMilestone: 0,
+  };
+}
+
+function loadPersonalProgress() {
+  const base = createDefaultPersonalProgress();
+  try {
+    const raw = localStorage.getItem(KEYS.PERSONAL);
+    if (!raw) return base;
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== 'object') return base;
+    return {
+      ...base,
+      ...p,
+      stars: parseCloudStars(p.stars),
+      discoveredRules:
+        p.discoveredRules && typeof p.discoveredRules === 'object' ? p.discoveredRules : {},
+      streak: p.streak && typeof p.streak === 'object' ? p.streak : base.streak,
+      daily: p.daily && typeof p.daily === 'object' ? p.daily : base.daily,
+      unlockedThemes: Array.isArray(p.unlockedThemes) ? p.unlockedThemes : [],
+      eraBadges: Array.isArray(p.eraBadges) ? p.eraBadges : [],
+      eventBadges: Array.isArray(p.eventBadges) ? p.eventBadges : [],
+      luckyDaily: p.luckyDaily && typeof p.luckyDaily === 'object' ? p.luckyDaily : base.luckyDaily,
+    };
+  } catch (_err) {
+    return base;
+  }
+}
+
+function savePersonalProgress(prog) {
+  try {
+    localStorage.setItem(KEYS.PERSONAL, JSON.stringify(prog));
+  } catch (_err) {
+    // ignore storage quota errors
+  }
+}
+
+function syncPersonalDailyAndStreak(prog, opts) {
+  const today = getLocalDateKey();
+  if (!prog.daily || prog.daily.date !== today) {
+    prog.daily = {
+      date: today,
+      clicks: 0,
+      hits: 0,
+      stars: 0,
+      done: { clicks: false, hits: false, stars: false },
+      completedTotal: Number(prog.daily && prog.daily.completedTotal) || 0,
+    };
+  }
+  if (!prog.daily.done) {
+    prog.daily.done = { clicks: false, hits: false, stars: false };
+  }
+
+  if (opts && opts.touchStreak) {
+    const last = prog.streak.lastActiveDate;
+    if (last !== today) {
+      if (last === getYesterdayDateKey()) {
+        prog.streak.current = (prog.streak.current || 0) + 1;
+      } else {
+        prog.streak.current = 1;
+      }
+      prog.streak.lastActiveDate = today;
+      if (prog.streak.current > (prog.streak.best || 0)) {
+        prog.streak.best = prog.streak.current;
+      }
+    }
+  }
+
+  const newlyCompletedQuests = [];
+  if (opts && opts.addClicks) prog.daily.clicks += opts.addClicks;
+  if (opts && opts.addHits) prog.daily.hits += opts.addHits;
+  if (opts && opts.addStars) prog.daily.stars += opts.addStars;
+
+  if (!prog.daily.done.clicks && prog.daily.clicks >= DAILY_TARGETS.clicks) {
+    prog.daily.done.clicks = true;
+    prog.daily.completedTotal = (prog.daily.completedTotal || 0) + 1;
+    newlyCompletedQuests.push('clicks');
+  }
+  if (!prog.daily.done.hits && prog.daily.hits >= DAILY_TARGETS.hits) {
+    prog.daily.done.hits = true;
+    prog.daily.completedTotal = (prog.daily.completedTotal || 0) + 1;
+    newlyCompletedQuests.push('hits');
+  }
+  if (!prog.daily.done.stars && prog.daily.stars >= DAILY_TARGETS.stars) {
+    prog.daily.done.stars = true;
+    prog.daily.completedTotal = (prog.daily.completedTotal || 0) + 1;
+    newlyCompletedQuests.push('stars');
+  }
+
+  return newlyCompletedQuests;
+}
+
+function unlockPrestigeTheme(prog, themeId) {
+  if (!PRESTIGE_THEMES.includes(themeId)) return false;
+  if (!prog.unlockedThemes.includes(themeId)) {
+    prog.unlockedThemes.push(themeId);
+    return true;
+  }
+  return false;
+}
+
+function getLocalCooldown() {
+  try {
+    const raw = localStorage.getItem(KEYS.COOLDOWN);
+    if (!raw) return { remainingMs: 0, totalMs: 0, isCelebration: false };
+    const parsed = JSON.parse(raw);
+    const remainingMs = Math.max(0, (Number(parsed.until) || 0) - Date.now());
+    if (remainingMs <= 0) return { remainingMs: 0, totalMs: 0, isCelebration: false };
+    return {
+      remainingMs,
+      totalMs: Number(parsed.durationMs) || STANDARD_COOLDOWN_MS,
+      isCelebration: Boolean(parsed.isCelebration),
+    };
+  } catch (_err) {
+    return { remainingMs: 0, totalMs: 0, isCelebration: false };
+  }
+}
+
+function setLocalCooldown(durationMs, isCelebration) {
+  try {
+    localStorage.setItem(
+      KEYS.COOLDOWN,
+      JSON.stringify({
+        until: Date.now() + durationMs,
+        durationMs,
+        isCelebration: Boolean(isCelebration),
+      })
+    );
+  } catch (_err) {
+    // ignore
+  }
+}
+
+function getOrCreateLocalUser() {
+  try {
+    const raw = localStorage.getItem(KEYS.USER);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.userId) {
+        return {
+          userId: String(parsed.userId),
+          name: sanitizeName(parsed.name, 'Zero-' + String(parsed.userId).slice(-4).toUpperCase()),
+        };
+      }
+    }
+  } catch (_err) {
+    // ignore and regenerate
+  }
+
+  const userId = generateUserId();
+  const shortTag = userId.slice(-4).toUpperCase();
+  const user = {
+    userId,
+    name: 'Zero-' + shortTag,
+  };
+  localStorage.setItem(KEYS.USER, JSON.stringify(user));
+  return user;
+}
+
+function getSavedLanguage() {
+  try {
+    const lang = localStorage.getItem(KEYS.LANG);
+    return lang === 'de' || lang === 'en' ? lang : null;
+  } catch (_err) {
+    return null;
+  }
+}
+
+function saveLanguage(lang) {
+  const normalized = lang === 'de' ? 'de' : 'en';
+  localStorage.setItem(KEYS.LANG, normalized);
+  return normalized;
+}
+
+function getSavedTheme() {
+  try {
+    const theme = localStorage.getItem(KEYS.THEME);
+    return VALID_THEMES.has(theme) ? theme : 'cyan';
+  } catch (_err) {
+    return 'cyan';
+  }
+}
+
+function saveTheme(theme) {
+  const normalized = VALID_THEMES.has(theme) ? theme : 'cyan';
+  localStorage.setItem(KEYS.THEME, normalized);
+  return normalized;
+}
+
+function getSoundEnabled() {
+  try {
+    const raw = localStorage.getItem(KEYS.SOUND);
+    return raw === null ? true : raw === '1';
+  } catch (_err) {
+    return true;
+  }
+}
+
+function saveSoundEnabled(enabled) {
+  localStorage.setItem(KEYS.SOUND, enabled ? '1' : '0');
+  return Boolean(enabled);
+}
+
+function getFxEnabled() {
+  try {
+    const raw = localStorage.getItem(KEYS.FX);
+    return raw === null ? true : raw === '1';
+  } catch (_err) {
+    return true;
+  }
+}
+
+function saveFxEnabled(enabled) {
+  localStorage.setItem(KEYS.FX, enabled ? '1' : '0');
+  return Boolean(enabled);
+}
+
+function getConsentRecord() {
+  try {
+    const raw = localStorage.getItem(KEYS.CONSENT_PREFS);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.timestamp !== 'string') return null;
+    return {
+      version: 2,
+      necessary: true,
+      visitorCounter: Boolean(parsed.visitorCounter),
+      timestamp: parsed.timestamp,
+    };
+  } catch (_err) {
+    return null;
+  }
+}
+
+function saveConsentRecord(visitorCounterAllowed) {
+  const nowIso = new Date().toISOString();
+  const record = {
+    version: 2,
+    necessary: true,
+    visitorCounter: Boolean(visitorCounterAllowed),
+    timestamp: nowIso,
+  };
+  localStorage.setItem(KEYS.CONSENT_PREFS, JSON.stringify(record));
+  localStorage.setItem(KEYS.CONSENT, nowIso);
+  return record;
+}
+
+function hasSeenNameHint() {
+  try {
+    return Boolean(localStorage.getItem(KEYS.NAME_HINT));
+  } catch (_err) {
+    return false;
+  }
+}
+
+function markNameHintSeen() {
+  const nowIso = new Date().toISOString();
+  localStorage.setItem(KEYS.NAME_HINT, nowIso);
+  return nowIso;
+}
+
+function createFreshActivityCycle() {
+  return {
+    elapsedMs: 0,
+    spawnedInCycle: { iron: false, copper: false, silver: false, gold: false, rhodium: false },
+    caughtInCycle: { iron: false, copper: false, silver: false, gold: false, rhodium: false },
+    activeStar: null,
+    lastHeartbeatAt: Date.now(),
+  };
+}
+
+function getActivityCycle() {
+  try {
+    const raw = localStorage.getItem(KEYS.ACTIVITY_CYCLE);
+    if (!raw) return createFreshActivityCycle();
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.elapsedMs !== 'number') return createFreshActivityCycle();
+    const spawned = {
+      iron: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.iron),
+      copper: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.copper),
+      silver: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.silver),
+      gold: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.gold),
+      rhodium: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.rhodium),
+    };
+    const caught = {
+      iron: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.iron),
+      copper: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.copper),
+      silver: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.silver),
+      gold: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.gold),
+      rhodium: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.rhodium),
+    };
+    let activeStar = null;
+    if (
+      parsed.activeStar &&
+      VALID_STAR_TYPES.has(parsed.activeStar.type) &&
+      typeof parsed.activeStar.expiresAt === 'number'
+    ) {
+      activeStar = {
+        type: parsed.activeStar.type,
+        spawnedAt: Number(parsed.activeStar.spawnedAt) || Date.now(),
+        expiresAt: Number(parsed.activeStar.expiresAt),
+        isDevTest: Boolean(parsed.activeStar.isDevTest),
+      };
+    }
+    return {
+      elapsedMs: Math.max(0, parsed.elapsedMs),
+      spawnedInCycle: spawned,
+      caughtInCycle: caught,
+      activeStar,
+      lastHeartbeatAt: Number(parsed.lastHeartbeatAt) || Date.now(),
+    };
+  } catch (_err) {
+    return createFreshActivityCycle();
+  }
+}
+
+function saveActivityCycle(cycle) {
+  localStorage.setItem(KEYS.ACTIVITY_CYCLE, JSON.stringify(cycle));
+}
+
+function resetActivityCycle() {
+  const fresh = createFreshActivityCycle();
+  saveActivityCycle(fresh);
+  return fresh;
+}
+
+// ---------------------------------------------------------------------------
+// Firebase Realtime Database API
+// ---------------------------------------------------------------------------
+
+/**
+ * Subscribe ONLY to /state/c (tiny scalar counter) for real-time updates.
+ * Returns an unsubscribe function.
+ */
+function subscribeCounter(onCountUpdate, onError) {
+  const counterRef = ref(db, 'state/c');
+  return onValue(
+    counterRef,
+    (snapshot) => {
+      const val = snapshot.exists() ? Number(snapshot.val()) || 0 : 0;
+      if (cache.counterLoaded && val > cache.counter) {
+        recordLiveCounterDelta(val - cache.counter);
+      }
+      cache.counter = val;
+      cache.counterLoaded = true;
+      if (typeof onCountUpdate === 'function') {
+        onCountUpdate({
+          count: val,
+          liveKpm: getLiveKpm(),
+        });
+      }
+    },
+    (err) => {
+      if (typeof onError === 'function') {
+        onError(classifyFirebaseError(err), err);
+      }
+    }
+  );
+}
+
+async function getCounterState() {
+  if (!cache.counterLoaded) {
+    exitStandby();
+    const snap = await get(ref(db, 'state/c'));
+    cache.counter = snap.exists() ? Number(snap.val()) || 0 : 0;
+    cache.counterLoaded = true;
+  }
+  return {
+    count: cache.counter,
+    totalHoFCount: cache.hofEntries.length,
+    liveKpm: getLiveKpm(),
+  };
+}
+
+async function getPlayerCooldown() {
+  return getLocalCooldown();
+}
+
+async function updatePlayerName(userId, newName) {
+  const localUser = getOrCreateLocalUser();
+  const uid = userId || localUser.userId;
+  const safeName = sanitizeName(newName, 'Zero-' + String(uid).slice(-4).toUpperCase());
+
+  if (localUser.userId === uid) {
+    localUser.name = safeName;
+    localStorage.setItem(KEYS.USER, JSON.stringify(localUser));
+  }
+
+  // Only write to Firebase on blur/Enter (never on keystroke)
+  try {
+    exitStandby();
+    await update(ref(db, 'players/' + uid), { nm: safeName });
+    invalidateListCaches();
+  } catch (err) {
+    return {
+      userId: uid,
+      name: safeName,
+      errorType: classifyFirebaseError(err),
+    };
+  }
+
+  return { userId: uid, name: safeName };
+}
+
+/**
+ * Conflict-free global click via runTransaction(/state) + atomic increment(1) on /players/{uid}.
+ */
+async function registerClick(payload) {
+  const Rules = getRulesEngine();
+  const localUser = getOrCreateLocalUser();
+  const userId = payload && payload.userId ? String(payload.userId) : localUser.userId;
+  const userName = sanitizeName(payload && payload.userName, localUser.name);
+
+  // 1. Strict client-side cooldown check BEFORE any Firebase request
+  const cd = getLocalCooldown();
+  if (cd.remainingMs > 0) {
+    return {
+      success: false,
+      reason: 'cooldown',
+      remainingMs: cd.remainingMs,
+      totalMs: cd.totalMs,
+      isCelebration: cd.isCelebration,
+    };
+  }
+
+  exitStandby();
+
+  // Pre-generate push key locally (0 network) so 99-entries store their exact key atomically in /state
+  const hofListRef = ref(db, 'hallOfFame');
+  const preHofRef = push(hofListRef);
+  const preHofKey = preHofRef.key;
+
+  let txMeta = {
+    prevMysteryTarget: null,
+    prevLast99User: '',
+    prevLast99Key: '',
+    prevLast00User: '',
+    nextNumber: 0,
+    newMysteryTarget: null,
+  };
+
+  try {
+    const txResult = await runTransaction(ref(db, 'state'), (current) => {
+      const cur =
+        current && typeof current === 'object'
+          ? current
+          : { c: 0, m: randomInt(MYSTERY_MIN_STEP, MYSTERY_MAX_STEP), last99User: '', last99Key: '', last00User: '' };
+
+      const prevC = typeof cur.c === 'number' && Number.isFinite(cur.c) ? cur.c : 0;
+      const nextC = prevC + 1;
+
+      const prevM =
+        typeof cur.m === 'number' && cur.m > prevC
+          ? cur.m
+          : prevC + randomInt(MYSTERY_MIN_STEP, MYSTERY_MAX_STEP);
+
+      let nextM = prevM;
+      if (nextC === prevM) {
+        nextM = nextC + randomInt(MYSTERY_MIN_STEP, MYSTERY_MAX_STEP);
+      }
+
+      const prevLast99User = typeof cur.last99User === 'string' ? cur.last99User : '';
+      const prevLast99Key = typeof cur.last99Key === 'string' ? cur.last99Key : '';
+      const prevLast00User = typeof cur.last00User === 'string' ? cur.last00User : '';
+
+      let nextLast99User = prevLast99User;
+      let nextLast99Key = prevLast99Key;
+      let nextLast00User = prevLast00User;
+
+      if (nextC % 100 === 99) {
+        nextLast99User = userId;
+        nextLast99Key = preHofKey;
+      } else if (nextC >= 100 && nextC % 100 === 0) {
+        nextLast00User = userId;
+        nextLast99User = '';
+        nextLast99Key = '';
+      }
+
+      // Capture exact pre-commit values for the winning attempt
+      txMeta = {
+        prevMysteryTarget: prevM,
+        prevLast99User,
+        prevLast99Key,
+        prevLast00User,
+        nextNumber: nextC,
+        newMysteryTarget: nextC === prevM ? nextM : null,
+      };
+
+      return {
+        c: nextC,
+        m: nextM,
+        last99User: nextLast99User,
+        last99Key: nextLast99Key,
+        last00User: nextLast00User,
+      };
+    });
+
+    if (!txResult.committed) {
+      return { success: false, reason: 'error', errorType: 'unknown' };
+    }
+
+    const nextNumber = txMeta.nextNumber;
+    const now = Date.now();
+    cache.counter = nextNumber;
+    cache.counterLoaded = true;
+
+    // 2. Evaluate all 31 rules locally against the committed number
+    const evaluation = Rules.evaluateNumber(nextNumber, {
+      mysteryTarget: txMeta.prevMysteryTarget,
+      lastCentury:
+        nextNumber >= 101 && nextNumber % 100 === 1 && txMeta.prevLast00User
+          ? { number: nextNumber - 1, userId: txMeta.prevLast00User }
+          : null,
+      userId,
+    });
+
+    // 3. Baton Rule 99 -> 00 overwrite (same player)
+    let batonOverwrote99 = false;
+    let hofDelta = 0;
+
+    if (
+      nextNumber >= 100 &&
+      nextNumber % 100 === 0 &&
+      txMeta.prevLast99User === userId &&
+      txMeta.prevLast99Key
+    ) {
+      try {
+        const prev99Ref = ref(db, 'hallOfFame/' + txMeta.prevLast99Key);
+        const snap99 = await get(prev99Ref);
+        if (snap99.exists()) {
+          const val99 = snap99.val();
+          if (val99 && val99.u === userId && val99.n === nextNumber - 1 && Array.isArray(val99.r)) {
+            const remaining = val99.r.filter((id) => id !== 'r04');
+            if (remaining.length === 0) {
+              await remove(prev99Ref);
+              hofDelta -= 1;
+            } else {
+              await update(prev99Ref, {
+                r: remaining,
+                rar: Rules.getHighestRarity(remaining, val99.n),
+              });
+            }
+            batonOverwrote99 = true;
+          }
+        }
+      } catch (_err) {
+        // Non-fatal if 99 entry was already cleaned
+      }
+    }
+
+    // 4. Write compact Hall of Fame entry if any rule matched (ONLY technical rule IDs!)
+    let hofEntry = null;
+    if (evaluation.ruleIds.length > 0) {
+      const cloudRecord = {
+        n: nextNumber,
+        u: userId,
+        nm: userName,
+        r: evaluation.ruleIds.slice(),
+        rar: evaluation.rarity,
+        t: now,
+      };
+      await set(preHofRef, cloudRecord);
+      hofDelta += 1;
+      hofEntry = {
+        id: preHofKey,
+        number: nextNumber,
+        userId,
+        userName,
+        ruleIds: evaluation.ruleIds.slice(),
+        rarity: evaluation.rarity,
+        isCombo: evaluation.isCombo,
+        engraving: null,
+        timestamp: new Date(now).toISOString(),
+        tsMs: now,
+      };
+    }
+
+    // 5. Atomic player counter update (NO prior download!)
+    const playerPatch = {
+      nm: userName,
+      c: increment(1),
+    };
+    if (hofDelta !== 0) {
+      playerPatch.h = increment(hofDelta);
+    }
+    await update(ref(db, 'players/' + userId), playerPatch);
+
+    // 6. World Era milestone write (once per era in history)
+    let reachedWorldEra = null;
+    if (WORLD_ERAS.includes(nextNumber)) {
+      reachedWorldEra = nextNumber;
+      try {
+        await set(ref(db, 'eras/' + nextNumber), {
+          n: nextNumber,
+          t: now,
+          u: userId,
+          nm: userName,
+        });
+        cache.erasFetchedAt = 0;
+      } catch (_err) {
+        // Already recorded
+      }
+    }
+
+    // 7. Set local cooldown immediately
+    const isCelebration = Boolean(hofEntry);
+    const cooldownMs = isCelebration ? CELEBRATION_COOLDOWN_MS : STANDARD_COOLDOWN_MS;
+    setLocalCooldown(cooldownMs, isCelebration);
+
+    // 8. Update local personal progression (0 Firebase bytes!)
+    const prog = loadPersonalProgress();
+    prog.clicks = (prog.clicks || 0) + 1;
+    if (hofDelta !== 0) {
+      prog.hofCount = Math.max(0, (prog.hofCount || 0) + hofDelta);
+    }
+
+    const newlyCompletedQuests = syncPersonalDailyAndStreak(prog, {
+      touchStreak: true,
+      addClicks: 1,
+      addHits: hofEntry ? 1 : 0,
+    });
+
+    const newlyUnlockedThemes = [];
+    if (hofEntry) {
+      for (let i = 0; i < hofEntry.ruleIds.length; i++) {
+        const rid = hofEntry.ruleIds[i];
+        prog.discoveredRules[rid] = (prog.discoveredRules[rid] || 0) + 1;
+      }
+      if (hofEntry.ruleIds.length > prog.bestCombo) {
+        prog.bestCombo = hofEntry.ruleIds.length;
+      }
+      const curBestRank = prog.bestRarity ? Rules.RARITY_RANK[prog.bestRarity] || 0 : 0;
+      const hitRank = Rules.RARITY_RANK[hofEntry.rarity] || 0;
+      if (hitRank > curBestRank) {
+        prog.bestRarity = hofEntry.rarity;
+      }
+      if (hofEntry.ruleIds.includes('r15') && unlockPrestigeTheme(prog, 'matrix')) {
+        newlyUnlockedThemes.push('matrix');
+      }
+      if (hofEntry.ruleIds.length >= 2 && unlockPrestigeTheme(prog, 'plasma')) {
+        newlyUnlockedThemes.push('plasma');
+      }
+    }
+    if (prog.clicks >= 100 && unlockPrestigeTheme(prog, 'solar')) {
+      newlyUnlockedThemes.push('solar');
+    }
+
+    let reachedClickMilestone = null;
+    for (let i = 0; i < CLICK_MILESTONES.length; i++) {
+      const m = CLICK_MILESTONES[i];
+      if (prog.clicks >= m && prog.lastClickMilestone < m) {
+        prog.lastClickMilestone = m;
+        reachedClickMilestone = m;
+      }
+    }
+
+    // Track local era badge participation for active era
+    for (let i = 0; i < WORLD_ERAS.length; i++) {
+      const eraNum = WORLD_ERAS[i];
+      if (nextNumber >= eraNum && !prog.eraBadges.includes(eraNum)) {
+        prog.eraBadges.push(eraNum);
+      }
+    }
+
+    // Assist check (1 click before Gold/Legendary)
+    let assistFor = null;
+    if (typeof Rules.checkAssistForNext === 'function') {
+      assistFor = Rules.checkAssistForNext(nextNumber, evaluation.rarity);
+      if (assistFor) {
+        prog.assists = (prog.assists || 0) + 1;
+      }
+    }
+
+    // Lucky Number of the Day
+    let luckyHitEnding = null;
+    const todayKey = getLocalDateKey();
+    if (
+      prog.luckyDaily &&
+      prog.luckyDaily.date === todayKey &&
+      typeof prog.luckyDaily.ending === 'string' &&
+      prog.luckyDaily.ending.length === 2
+    ) {
+      const targetMod = Number(prog.luckyDaily.ending);
+      if (Number.isInteger(targetMod) && nextNumber % 100 === targetMod) {
+        prog.luckyHits = (prog.luckyHits || 0) + 1;
+        luckyHitEnding = prog.luckyDaily.ending;
+      }
+    }
+
+    // Seasonal Event Badge
+    let unlockedEventBadge = null;
+    const activeEvent =
+      window.ZeroToN &&
+      window.ZeroToN.Extras &&
+      typeof window.ZeroToN.Extras.getActiveSeasonalEvent === 'function'
+        ? window.ZeroToN.Extras.getActiveSeasonalEvent()
+        : null;
+    if (activeEvent && !prog.eventBadges.includes(activeEvent.badgeId)) {
+      prog.eventBadges.push(activeEvent.badgeId);
+      unlockedEventBadge = activeEvent;
+    }
+
+    savePersonalProgress(prog);
+
+    // Refresh caches immediately ONLY if the player hit a Hall of Fame milestone
+    if (hofEntry || batonOverwrote99) {
+      invalidateListCaches();
+    }
+
+    return {
+      success: true,
+      number: nextNumber,
+      hofEntry,
+      matchedRuleIds: evaluation.ruleIds.slice(),
+      rarity: evaluation.rarity,
+      isCombo: evaluation.isCombo,
+      cooldownMs,
+      isCelebration,
+      batonOverwrote99,
+      batonBlocked01: evaluation.batonBlocked01,
+      newMysteryTarget: txMeta.newMysteryTarget,
+      newlyCompletedQuests,
+      newlyUnlockedThemes,
+      reachedClickMilestone,
+      reachedWorldEra,
+      assistFor,
+      luckyHitEnding,
+      unlockedEventBadge,
+      state: {
+        count: nextNumber,
+        totalHoFCount: cache.hofEntries.length + (hofEntry ? 1 : 0),
+        liveKpm: getLiveKpm(),
+      },
+    };
+  } catch (err) {
+    return {
+      success: false,
+      reason: 'error',
+      errorType: classifyFirebaseError(err),
+      error: err,
+    };
+  }
+}
+
+function mapCloudHofEntry(key, val) {
+  const ruleIds = Array.isArray(val.r) ? val.r.slice() : [];
+  const tsMs = typeof val.t === 'number' ? val.t : Date.now();
+  return {
+    id: key,
+    number: Number(val.n) || 0,
+    userId: String(val.u || ''),
+    userName: String(val.nm || 'Player'),
+    ruleIds,
+    rarity: String(val.rar || 'bronze'),
+    isCombo: ruleIds.length >= 2,
+    engraving: typeof val.e === 'string' && val.e.trim() ? val.e.trim() : null,
+    timestamp: new Date(tsMs).toISOString(),
+    tsMs,
+  };
+}
+
+/**
+ * Fetches latest 50 Hall of Fame entries with 20s cache, plus optional pagination ("Load older").
+ */
+async function getHallOfFame(options) {
+  const opts = options || {};
+  const rarity = opts.rarity || 'all';
+  const force = Boolean(opts.force);
+  const loadOlder = Boolean(opts.loadOlder);
+  const now = Date.now();
+
+  if (loadOlder && cache.hofOldestTimestamp !== null) {
+    exitStandby();
+    const olderQuery = query(
+      ref(db, 'hallOfFame'),
+      orderByChild('t'),
+      endBefore(cache.hofOldestTimestamp),
+      limitToLast(HOF_PAGE_SIZE)
+    );
+    const snap = await get(olderQuery);
+    const batch = [];
+    if (snap.exists()) {
+      snap.forEach((child) => {
+        batch.push(mapCloudHofEntry(child.key, child.val()));
+      });
+    }
+    batch.sort((a, b) => b.tsMs - a.tsMs || b.number - a.number);
+    const seen = new Set(cache.hofEntries.map((e) => e.id));
+    batch.forEach((item) => {
+      if (!seen.has(item.id)) {
+        cache.hofEntries.push(item);
+        seen.add(item.id);
+      }
+    });
+    cache.hofEntries.sort((a, b) => b.tsMs - a.tsMs || b.number - a.number);
+    if (batch.length > 0) {
+      cache.hofOldestTimestamp = batch[batch.length - 1].tsMs;
+    }
+    cache.hofHasMore = batch.length >= HOF_PAGE_SIZE;
+  } else if (force || now - cache.hofFetchedAt > CACHE_TTL_MS || cache.hofFetchedAt === 0) {
+    exitStandby();
+    const latestQuery = query(
+      ref(db, 'hallOfFame'),
+      orderByChild('t'),
+      limitToLast(HOF_PAGE_SIZE)
+    );
+    const snap = await get(latestQuery);
+    const list = [];
+    if (snap.exists()) {
+      snap.forEach((child) => {
+        list.push(mapCloudHofEntry(child.key, child.val()));
+      });
+    }
+    list.sort((a, b) => b.tsMs - a.tsMs || b.number - a.number);
+    cache.hofEntries = list;
+    cache.hofFetchedAt = now;
+    cache.hofOldestTimestamp = list.length > 0 ? list[list.length - 1].tsMs : null;
+    cache.hofHasMore = list.length >= HOF_PAGE_SIZE;
+  }
+
+  const filtered =
+    rarity === 'all'
+      ? cache.hofEntries
+      : cache.hofEntries.filter((item) => item.rarity === rarity);
+
+  return {
+    entries: filtered.map((item) => ({ ...item, ruleIds: item.ruleIds.slice() })),
+    totalLoaded: cache.hofEntries.length,
+    hasMore: cache.hofHasMore,
+  };
+}
+
+function mapCloudPlayer(uid, val) {
+  const sigRaw = val && val.sig && typeof val.sig === 'object' ? val.sig : null;
+  return {
+    userId: uid,
+    name: String((val && val.nm) || 'Player'),
+    clicks: Math.max(0, Math.floor(Number(val && val.c) || 0)),
+    hofCount: Math.max(0, Math.floor(Number(val && val.h) || 0)),
+    stars: parseCloudStars(val && val.st),
+    signatureHit:
+      sigRaw && typeof sigRaw.n === 'number'
+        ? { number: sigRaw.n, rarity: String(sigRaw.rar || 'bronze') }
+        : null,
+  };
+}
+
+/**
+ * Fetches Top 50 players using orderByChild('c') + limitToLast(50) with 20s cache,
+ * then applies strict ZeroToN ranking (Special Numbers -> Iron -> Copper -> Silver -> Gold -> Rhodium -> Clicks).
+ */
+async function getLeaderboard(options) {
+  const opts = options || {};
+  const currentUserId = opts.currentUserId || null;
+  const force = Boolean(opts.force);
+  const now = Date.now();
+
+  if (force || !cache.leaderboardRaw || now - cache.leaderboardFetchedAt > CACHE_TTL_MS) {
+    exitStandby();
+    const topQuery = query(ref(db, 'players'), orderByChild('c'), limitToLast(LEADERBOARD_LIMIT));
+    const snap = await get(topQuery);
+    const list = [];
+    const seen = new Set();
+
+    if (snap.exists()) {
+      snap.forEach((child) => {
+        seen.add(child.key);
+        list.push(mapCloudPlayer(child.key, child.val()));
+      });
+    }
+
+    // Fetch current user's own node if not in the Top 50 slice
+    let extraCurrentUser = null;
+    if (currentUserId && !seen.has(currentUserId)) {
+      try {
+        const ownSnap = await get(ref(db, 'players/' + currentUserId));
+        if (ownSnap.exists()) {
+          extraCurrentUser = mapCloudPlayer(currentUserId, ownSnap.val());
+        }
+      } catch (_err) {
+        // ignore
+      }
+    }
+
+    // Strict ZeroToN Ranking: Special Numbers -> Iron -> Copper -> Silver -> Gold -> Rhodium -> Clicks -> Name
+    list.sort((a, b) => {
+      if (b.hofCount !== a.hofCount) return b.hofCount - a.hofCount;
+      if (b.stars.iron !== a.stars.iron) return b.stars.iron - a.stars.iron;
+      if (b.stars.copper !== a.stars.copper) return b.stars.copper - a.stars.copper;
+      if (b.stars.silver !== a.stars.silver) return b.stars.silver - a.stars.silver;
+      if (b.stars.gold !== a.stars.gold) return b.stars.gold - a.stars.gold;
+      if (b.stars.rhodium !== a.stars.rhodium) return b.stars.rhodium - a.stars.rhodium;
+      if (b.clicks !== a.clicks) return b.clicks - a.clicks;
+      return a.name.localeCompare(b.name);
+    });
+
+    for (let i = 0; i < list.length; i++) {
+      list[i].rank = i + 1;
+    }
+
+    let currentUserEntry = null;
+    let nextRival = null;
+    let currentUserOutsideTop = null;
+
+    if (currentUserId) {
+      const idx = list.findIndex((p) => p.userId === currentUserId);
+      if (idx !== -1) {
+        currentUserEntry = list[idx];
+        if (idx > 0) nextRival = list[idx - 1];
+      } else if (extraCurrentUser) {
+        extraCurrentUser.rank = list.length + 1;
+        currentUserEntry = extraCurrentUser;
+        currentUserOutsideTop = extraCurrentUser;
+        if (list.length > 0) nextRival = list[list.length - 1];
+      }
+    }
+
+    // Sync local personal click/hof totals with cloud truth if cloud is ahead
+    if (currentUserEntry) {
+      const prog = loadPersonalProgress();
+      if (currentUserEntry.clicks > prog.clicks) prog.clicks = currentUserEntry.clicks;
+      prog.hofCount = currentUserEntry.hofCount;
+      prog.stars = { ...currentUserEntry.stars };
+      prog.signatureHit = currentUserEntry.signatureHit ? { ...currentUserEntry.signatureHit } : null;
+      savePersonalProgress(prog);
+    }
+
+    cache.leaderboardRaw = {
+      topPlayers: list,
+      totalPlayers: list.length + (currentUserOutsideTop ? 1 : 0),
+      currentUserStats: currentUserEntry,
+      nextRival,
+      currentUserOutsideTop,
+    };
+    cache.leaderboardFetchedAt = now;
+  }
+
+  return cache.leaderboardRaw;
+}
+
+async function registerStarCatch(payload) {
+  const starType = payload && payload.starType;
+  if (!VALID_STAR_TYPES.has(starType)) {
+    return { success: false, reason: 'invalid_star' };
+  }
+  const localUser = getOrCreateLocalUser();
+  const userId = payload && payload.userId ? String(payload.userId) : localUser.userId;
+  const userName = sanitizeName(payload && payload.userName, localUser.name);
+  const shortKey = STAR_SHORT_MAP[starType];
+
+  exitStandby();
+
+  try {
+    const patch = { nm: userName };
+    patch['st/' + shortKey] = increment(1);
+    await update(ref(db, 'players/' + userId), patch);
+    invalidateListCaches();
+  } catch (err) {
+    return {
+      success: false,
+      reason: 'error',
+      errorType: classifyFirebaseError(err),
+    };
+  }
+
+  // Update local personal progress
+  const prog = loadPersonalProgress();
+  prog.stars[starType] = (prog.stars[starType] || 0) + 1;
+
+  const newlyCompletedQuests = syncPersonalDailyAndStreak(prog, {
+    touchStreak: true,
+    addStars: 1,
+  });
+
+  const newlyUnlockedThemes = [];
+  if (starType === 'rhodium' && unlockPrestigeTheme(prog, 'rhodium')) {
+    newlyUnlockedThemes.push('rhodium');
+  }
+
+  savePersonalProgress(prog);
+
+  return {
+    success: true,
+    starType,
+    stars: { ...prog.stars },
+    newlyCompletedQuests,
+    newlyUnlockedThemes,
+  };
+}
+
+async function setHallEngraving(userId, entryId, rawText) {
+  const uid = userId || getOrCreateLocalUser().userId;
+  const cleaned = String(rawText || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40);
+
+  exitStandby();
+  try {
+    const entryRef = ref(db, 'hallOfFame/' + entryId);
+    const snap = await get(entryRef);
+    if (!snap.exists()) return { success: false };
+    const val = snap.val();
+    if (!val || val.u !== uid || (val.rar !== 'gold' && val.rar !== 'legendary')) {
+      return { success: false };
+    }
+    await update(entryRef, { e: cleaned || null });
+    invalidateListCaches();
+    return { success: true, engraving: cleaned || null };
+  } catch (err) {
+    return { success: false, errorType: classifyFirebaseError(err) };
+  }
+}
+
+async function setSignatureHit(userId, entryNumber, entryRarity) {
+  const localUser = getOrCreateLocalUser();
+  const uid = userId || localUser.userId;
+  const prog = loadPersonalProgress();
+
+  let nextSig = null;
+  if (
+    entryNumber !== null &&
+    entryNumber !== undefined &&
+    !(prog.signatureHit && prog.signatureHit.number === Number(entryNumber))
+  ) {
+    const cachedMatch = cache.hofEntries.find(
+      (e) => e.number === Number(entryNumber) && e.userId === uid
+    );
+    nextSig = {
+      number: Number(entryNumber),
+      rarity: entryRarity || (cachedMatch && cachedMatch.rarity) || 'bronze',
+    };
+  }
+
+  exitStandby();
+  try {
+    await update(ref(db, 'players/' + uid), {
+      nm: localUser.name,
+      sig: nextSig ? { n: nextSig.number, rar: nextSig.rarity } : null,
+    });
+    prog.signatureHit = nextSig;
+    savePersonalProgress(prog);
+    invalidateListCaches();
+    return { signatureHit: nextSig };
+  } catch (err) {
+    return { signatureHit: prog.signatureHit, errorType: classifyFirebaseError(err) };
+  }
+}
+
+async function setLuckyEnding(_userId, rawEnding) {
+  const num = Math.floor(Number(rawEnding));
+  if (!Number.isFinite(num) || num < 0 || num > 99) {
+    return { success: false, reason: 'invalid' };
+  }
+  const ending = String(num).padStart(2, '0');
+  const today = getLocalDateKey();
+  const prog = loadPersonalProgress();
+
+  if (prog.luckyDaily && prog.luckyDaily.date === today) {
+    return { success: false, reason: 'already_set', ending: prog.luckyDaily.ending };
+  }
+  prog.luckyDaily = { date: today, ending };
+  savePersonalProgress(prog);
+  return { success: true, ending };
+}
+
+async function recordActiveTime(_userId, deltaMs) {
+  if (!Number.isFinite(deltaMs) || deltaMs <= 0) return;
+  const prog = loadPersonalProgress();
+  prog.totalActiveMs = (prog.totalActiveMs || 0) + Math.floor(deltaMs);
+  savePersonalProgress(prog);
+}
+
+/**
+ * Derives Combo Record & Hit of the Week from the already-cached Hall of Fame (0 extra Firebase reads!).
+ */
+async function getHighlights() {
+  const Rules = getRulesEngine();
+  const entries = cache.hofEntries;
+  const cutoff = Date.now() - SEVEN_DAYS_MS;
+
+  let comboRecord = null;
+  let weeklyBestHit = null;
+  let weeklyBestHitScore = -1;
+  const weeklyHitsByUser = Object.create(null);
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const ruleCount = Array.isArray(entry.ruleIds) ? entry.ruleIds.length : 0;
+
+    if (
+      ruleCount >= 2 &&
+      (!comboRecord ||
+        ruleCount > comboRecord.comboCount ||
+        (ruleCount === comboRecord.comboCount && entry.number > comboRecord.number))
+    ) {
+      comboRecord = {
+        comboCount: ruleCount,
+        number: entry.number,
+        userId: entry.userId,
+        userName: entry.userName,
+        rarity: entry.rarity,
+        ruleIds: entry.ruleIds.slice(),
+      };
+    }
+
+    if (entry.tsMs >= cutoff) {
+      weeklyHitsByUser[entry.userId] = (weeklyHitsByUser[entry.userId] || 0) + 1;
+      const rarityScore = (Rules.RARITY_RANK[entry.rarity] || 1) * 100 + ruleCount * 10;
+      if (rarityScore > weeklyBestHitScore) {
+        weeklyBestHitScore = rarityScore;
+        weeklyBestHit = {
+          number: entry.number,
+          userId: entry.userId,
+          userName: entry.userName,
+          rarity: entry.rarity,
+          ruleIds: entry.ruleIds.slice(),
+          isCombo: ruleCount >= 2,
+        };
+      }
+    }
+  }
+
+  let weeklyChampionUserId = null;
+  let maxWeeklyHits = 0;
+  Object.keys(weeklyHitsByUser).forEach((uid) => {
+    if (weeklyHitsByUser[uid] > maxWeeklyHits) {
+      maxWeeklyHits = weeklyHitsByUser[uid];
+      weeklyChampionUserId = uid;
+    }
+  });
+
+  return {
+    comboRecord,
+    weeklyBestHit,
+    weeklyChampionUserId,
+  };
+}
+
+async function fetchWorldErasCached() {
+  const now = Date.now();
+  if (now - cache.erasFetchedAt < ERAS_CACHE_TTL_MS && cache.erasFetchedAt > 0) {
+    return cache.eras;
+  }
+  try {
+    exitStandby();
+    const snap = await get(ref(db, 'eras'));
+    const map = {};
+    if (snap.exists()) {
+      snap.forEach((child) => {
+        const v = child.val();
+        if (v && typeof v.n === 'number') {
+          map[String(v.n)] = {
+            number: v.n,
+            reachedAt: new Date(Number(v.t) || now).toISOString(),
+            reachedByUserId: String(v.u || ''),
+            reachedByName: String(v.nm || 'Player'),
+          };
+        }
+      });
+    }
+    cache.eras = map;
+    cache.erasFetchedAt = now;
+  } catch (_err) {
+    // Keep previous cached eras
+  }
+  return cache.eras;
+}
+
+async function getPlayerProgress(userId) {
+  const localUser = getOrCreateLocalUser();
+  const uid = userId || localUser.userId;
+  const prog = loadPersonalProgress();
+  const erasMap = await fetchWorldErasCached();
+
+  const today = getLocalDateKey();
+  const daily =
+    prog.daily && prog.daily.date === today
+      ? {
+          ...prog.daily,
+          done: { ...(prog.daily.done || { clicks: false, hits: false, stars: false }) },
+        }
+      : {
+          date: today,
+          clicks: 0,
+          hits: 0,
+          stars: 0,
+          done: { clicks: false, hits: false, stars: false },
+          completedTotal: Number(prog.daily && prog.daily.completedTotal) || 0,
+        };
+
+  const yesterday = getYesterdayDateKey();
+  const activeStreak =
+    prog.streak.lastActiveDate === today || prog.streak.lastActiveDate === yesterday
+      ? prog.streak.current || 0
+      : 0;
+
+  const eras = WORLD_ERAS.map((num) => ({
+    number: num,
+    reached: erasMap[String(num)] || null,
+    badgeOwned: prog.eraBadges.includes(num),
+    currentCount: cache.counter,
+  }));
+
+  return {
+    userId: uid,
+    clicks: prog.clicks || 0,
+    hofCount: prog.hofCount || 0,
+    totalWorldClicks: cache.counter,
+    discoveredRules: { ...prog.discoveredRules },
+    discoveredCount: Object.keys(prog.discoveredRules).length,
+    bestCombo: prog.bestCombo || 0,
+    bestRarity: prog.bestRarity || null,
+    signatureHit: prog.signatureHit ? { ...prog.signatureHit } : null,
+    totalActiveMs: prog.totalActiveMs || 0,
+    streak: {
+      current: activeStreak,
+      best: prog.streak.best || 0,
+    },
+    daily,
+    dailyTargets: { ...DAILY_TARGETS },
+    unlockedThemes: prog.unlockedThemes.slice(),
+    assists: prog.assists || 0,
+    luckyHits: prog.luckyHits || 0,
+    luckyToday: prog.luckyDaily && prog.luckyDaily.date === today ? prog.luckyDaily.ending : null,
+    eventBadges: prog.eventBadges.slice(),
+    eras,
+  };
+}
+
+async function exportProfileBackup() {
+  const localUser = getOrCreateLocalUser();
+  const prog = loadPersonalProgress();
+
+  return {
+    v: 1,
+    exportedAt: new Date().toISOString(),
+    user: { ...localUser },
+    prefs: {
+      lang: getSavedLanguage() || 'de',
+      theme: getSavedTheme(),
+      sound: getSoundEnabled(),
+      fx: getFxEnabled(),
+    },
+    player: {
+      clicks: prog.clicks || 0,
+      stars: parseCloudStars(prog.stars),
+      discoveredRules: { ...prog.discoveredRules },
+      bestCombo: prog.bestCombo || 0,
+      bestRarity: prog.bestRarity || null,
+      signatureHit: prog.signatureHit ? { ...prog.signatureHit } : null,
+      totalActiveMs: prog.totalActiveMs || 0,
+      streak: { ...prog.streak },
+      unlockedThemes: prog.unlockedThemes.slice(),
+      eraBadges: prog.eraBadges.slice(),
+      eventBadges: prog.eventBadges.slice(),
+      assists: prog.assists || 0,
+      luckyHits: prog.luckyHits || 0,
+      lastClickMilestone: prog.lastClickMilestone || 0,
+    },
+  };
+}
+
+async function importProfileBackup(backup) {
+  if (!backup || backup.v !== 1 || !backup.user || !backup.user.userId) {
+    throw new Error('Invalid backup');
+  }
+  const restoredUser = {
+    userId: String(backup.user.userId).slice(0, 40),
+    name: sanitizeName(backup.user.name, 'Zero-User'),
+  };
+  localStorage.setItem(KEYS.USER, JSON.stringify(restoredUser));
+
+  if (backup.prefs) {
+    if (backup.prefs.lang) saveLanguage(backup.prefs.lang);
+    if (backup.prefs.theme) saveTheme(backup.prefs.theme);
+    if (typeof backup.prefs.sound === 'boolean') saveSoundEnabled(backup.prefs.sound);
+    if (typeof backup.prefs.fx === 'boolean') saveFxEnabled(backup.prefs.fx);
+  }
+
+  const base = createDefaultPersonalProgress();
+  const p = backup.player || {};
+  savePersonalProgress({
+    ...base,
+    clicks: Number(p.clicks) || 0,
+    stars: parseCloudStars(p.stars),
+    discoveredRules: p.discoveredRules && typeof p.discoveredRules === 'object' ? p.discoveredRules : {},
+    bestCombo: Number(p.bestCombo) || 0,
+    bestRarity: p.bestRarity || null,
+    signatureHit: p.signatureHit || null,
+    totalActiveMs: Number(p.totalActiveMs) || 0,
+    streak: p.streak || base.streak,
+    unlockedThemes: Array.isArray(p.unlockedThemes) ? p.unlockedThemes.slice() : [],
+    eraBadges: Array.isArray(p.eraBadges) ? p.eraBadges.slice() : [],
+    eventBadges: Array.isArray(p.eventBadges) ? p.eventBadges.slice() : [],
+    assists: Number(p.assists) || 0,
+    luckyHits: Number(p.luckyHits) || 0,
+    lastClickMilestone: Number(p.lastClickMilestone) || 0,
+  });
+
+  invalidateListCaches();
+  return { user: restoredUser, prefs: backup.prefs || {} };
+}
+
+export const Storage = {
+  STANDARD_COOLDOWN_MS,
+  CELEBRATION_COOLDOWN_MS,
+  STAR_TIERS,
+  STAR_DURATION_MS,
+  CYCLE_DURATION_MS,
+  BASE_THEMES,
+  PRESTIGE_THEMES,
+  WORLD_ERAS,
+  DAILY_TARGETS,
+  CACHE_TTL_MS,
+  HOF_PAGE_SIZE,
+  LEADERBOARD_LIMIT,
+  createEmptyStars,
+  getOrCreateLocalUser,
+  updatePlayerName,
+  getSavedLanguage,
+  saveLanguage,
+  getSavedTheme,
+  saveTheme,
+  getSoundEnabled,
+  saveSoundEnabled,
+  getFxEnabled,
+  saveFxEnabled,
+  getConsentRecord,
+  saveConsentRecord,
+  hasSeenNameHint,
+  markNameHintSeen,
+  getActivityCycle,
+  saveActivityCycle,
+  resetActivityCycle,
+  subscribeCounter,
+  enterStandby,
+  exitStandby,
+  isStandby,
+  invalidateListCaches,
+  getCounterState,
+  getPlayerCooldown,
+  registerClick,
+  registerStarCatch,
+  setHallEngraving,
+  setLuckyEnding,
+  exportProfileBackup,
+  importProfileBackup,
+  setSignatureHit,
+  recordActiveTime,
+  getHighlights,
+  getPlayerProgress,
+  getHallOfFame,
+  getLeaderboard,
+};
+
+window.ZeroToN = window.ZeroToN || {};
+window.ZeroToN.Storage = Storage;
