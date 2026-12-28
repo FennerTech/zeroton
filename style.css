@@ -1885,6 +1885,27 @@ html[data-theme='light'] .event-pill {
 .tab-panel {
   display: none;
   padding: 20px;
+  max-height: clamp(380px, 56vh, 520px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--cyan-rgb), 0.38) transparent;
+}
+
+.tab-panel::-webkit-scrollbar {
+  width: 7px;
+}
+
+.tab-panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tab-panel::-webkit-scrollbar-thumb {
+  background: rgba(var(--cyan-rgb), 0.34);
+  border-radius: 999px;
+}
+
+.tab-panel::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--cyan-rgb), 0.56);
 }
 
 .tab-panel.active {
@@ -4539,6 +4560,7 @@ html.device-mobile .rule-modal {
 
   .tab-panel {
     padding: 14px 12px;
+    max-height: min(62dvh, 460px);
   }
 
   .filter-pill {
