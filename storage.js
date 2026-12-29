@@ -193,6 +193,14 @@ function getYesterdayDateKey() {
   return getLocalDateKey(d);
 }
 
+function getUtcDateKey(dateObj) {
+  const d = dateObj || new Date();
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
 /**
  * Returns the UTC ISO-8601 week key (Monday 00:00 UTC -> Sunday 23:59 UTC), e.g. "2026-W53".
  */
@@ -214,6 +222,9 @@ function getIsoWeekNumber(weekKey) {
 function sortPlayersStrict(list) {
   list.sort((a, b) => {
     if (b.hofCount !== a.hofCount) return b.hofCount - a.hofCount;
+    if ((b.activeDays || 0) !== (a.activeDays || 0)) {
+      return (b.activeDays || 0) - (a.activeDays || 0);
+    }
     if (b.stars.rhodium !== a.stars.rhodium) return b.stars.rhodium - a.stars.rhodium;
     if (b.stars.gold !== a.stars.gold) return b.stars.gold - a.stars.gold;
     if (b.stars.silver !== a.stars.silver) return b.stars.silver - a.stars.silver;
@@ -349,6 +360,8 @@ function createDefaultPersonalProgress() {
     luckyDaily: { date: null, ending: null },
     lastClickMilestone: 0,
     weekKey: null,
+    totalActiveDays: 0,
+    lastCloudDay: null,
   };
 }
 
@@ -402,6 +415,10 @@ function syncPersonalDailyAndStreak(prog, opts) {
   }
 
   if (opts && opts.touchStreak) {
+    // Ensure existing pre-update players keep at least their recorded streak days
+    if (!prog.totalActiveDays && (prog.clicks > 0 || prog.streak.best > 0)) {
+      prog.totalActiveDays = Math.max(1, prog.streak.best || prog.streak.current || 1);
+    }
     const last = prog.streak.lastActiveDate;
     if (last !== today) {
       if (last === getYesterdayDateKey()) {
@@ -410,9 +427,12 @@ function syncPersonalDailyAndStreak(prog, opts) {
         prog.streak.current = 1;
       }
       prog.streak.lastActiveDate = today;
+      prog.totalActiveDays = Math.max(prog.streak.current, (prog.totalActiveDays || 0) + 1);
       if (prog.streak.current > (prog.streak.best || 0)) {
         prog.streak.best = prog.streak.current;
       }
+    } else if (!prog.totalActiveDays) {
+      prog.totalActiveDays = Math.max(1, prog.streak.current || 1);
     }
   }
 
@@ -688,6 +708,10 @@ function subscribeCounter(onCountUpdate, onError) {
     counterRef,
     (snapshot) => {
       const val = snapshot.exists() ? Number(snapshot.val()) || 0 : 0;
+      // Guard against transient backward dips so the live display can never flicker backward
+      if (cache.counterLoaded && val < cache.counter) {
+        return;
+      }
       if (cache.counterLoaded && val > cache.counter) {
         if (cache.suppressNextTempoDelta) {
           cache.suppressNextTempoDelta = false;
@@ -967,14 +991,18 @@ async function registerClick(payload) {
         last99Key: nextLast99Key,
         last00User: nextLast00User,
       };
-    });
+    }, { applyLocally: false });
 
     if (!txResult.committed) {
       return { success: false, reason: 'error', errorType: 'unknown' };
     }
 
+    const prevCachedCounter = cache.counter;
     const nextNumber = txMeta.nextNumber;
     const now = Date.now();
+    if (cache.counterLoaded && nextNumber > prevCachedCounter) {
+      recordLiveCounterDelta(nextNumber - prevCachedCounter);
+    }
     cache.counter = nextNumber;
     cache.counterLoaded = true;
 
@@ -1049,8 +1077,10 @@ async function registerClick(payload) {
       };
     }
 
-    // 5. Atomic player counter update (NO prior download!) + UTC ISO weekly stats
+    // 5. Atomic player counter update (NO prior download!) + UTC ISO weekly stats + active days (1x/day)
     const currentWeekKey = getIsoWeekKey();
+    const todayUtcKey = getUtcDateKey();
+    const todayLocalKey = getLocalDateKey();
     const progBefore = loadPersonalProgress();
     const playerPatch = {
       nm: verifiedUserName,
@@ -1061,17 +1091,47 @@ async function registerClick(payload) {
     }
 
     const sameWeekTracked = progBefore.weekKey === currentWeekKey;
+    const isNewCloudDay = progBefore.lastCloudDay !== todayUtcKey;
+    const hadPreviousLocalDay = Boolean(
+      !progBefore.lastCloudDay &&
+        (progBefore.clicks || 0) > 0 &&
+        progBefore.streak &&
+        progBefore.streak.lastActiveDate &&
+        progBefore.streak.lastActiveDate !== todayLocalKey
+    );
+
     if (sameWeekTracked) {
       playerPatch.wk = currentWeekKey;
       playerPatch.wc = increment(1);
       if (hofDelta !== 0) {
         playerPatch.wh = increment(hofDelta);
       }
+      if (isNewCloudDay) {
+        playerPatch.ld = todayUtcKey;
+        playerPatch.d = progBefore.lastCloudDay
+          ? increment(1)
+          : Math.max(
+              hadPreviousLocalDay ? 2 : 1,
+              (progBefore.totalActiveDays || 0) + (hadPreviousLocalDay ? 1 : 0)
+            );
+        playerPatch.wd = progBefore.lastCloudDay
+          ? increment(1)
+          : hadPreviousLocalDay
+            ? 2
+            : 1;
+      }
     } else if (currentWeekKey === LAUNCH_WEEK_KEY && (progBefore.clicks || 0) > 0) {
-      // Seamless launch-week continuity: preserve earlier day-1 clicks/hits/stars in 2026-W53
+      // Seamless launch-week continuity: preserve earlier day-1 clicks/hits/stars/days in 2026-W53
+      const launchDays = Math.max(
+        hadPreviousLocalDay ? 2 : 1,
+        (progBefore.totalActiveDays || 0) + (hadPreviousLocalDay ? 1 : 0)
+      );
       playerPatch.wk = currentWeekKey;
       playerPatch.wc = (progBefore.clicks || 0) + 1;
       playerPatch.wh = Math.max(0, (progBefore.hofCount || 0) + hofDelta);
+      playerPatch.d = launchDays;
+      playerPatch.wd = launchDays;
+      playerPatch.ld = todayUtcKey;
       playerPatch.wst = {
         i: (progBefore.stars && progBefore.stars.iron) || 0,
         co: (progBefore.stars && progBefore.stars.copper) || 0,
@@ -1084,6 +1144,16 @@ async function registerClick(payload) {
       playerPatch.wk = currentWeekKey;
       playerPatch.wc = 1;
       playerPatch.wh = Math.max(0, hofDelta);
+      playerPatch.wd = 1;
+      playerPatch.ld = todayUtcKey;
+      playerPatch.d = progBefore.lastCloudDay
+        ? isNewCloudDay
+          ? increment(1)
+          : Math.max(1, progBefore.totalActiveDays || 1)
+        : Math.max(
+            hadPreviousLocalDay ? 2 : 1,
+            (progBefore.totalActiveDays || 0) + (hadPreviousLocalDay ? 1 : 0)
+          );
       playerPatch.wst = { i: 0, co: 0, s: 0, g: 0, r: 0 };
     }
     await update(ref(db, 'players/' + userId), playerPatch);
@@ -1121,6 +1191,7 @@ async function registerClick(payload) {
         : 0
     );
     prog.weekKey = currentWeekKey;
+    prog.lastCloudDay = todayUtcKey;
     prog.clicks = prevClicksTotal + 1;
     const justQualifiedLeaderboard =
       prevClicksTotal < LEADERBOARD_MIN_CLICKS && prog.clicks >= LEADERBOARD_MIN_CLICKS;
@@ -1238,6 +1309,7 @@ async function registerClick(payload) {
           name: verifiedUserName,
           clicks: nextAllTimeClicks,
           hofCount: nextHits,
+          activeDays: Math.max(1, prog.totalActiveDays || 1),
           stars: { ...prog.stars },
           signatureHit: prog.signatureHit ? { ...prog.signatureHit } : null,
           rank: null,
@@ -1255,6 +1327,10 @@ async function registerClick(payload) {
         if (target) {
           target.name = verifiedUserName;
           target.clicks = Math.max((target.clicks || 0) + 1, nextAllTimeClicks);
+          target.activeDays = Math.max(
+            (target.activeDays || 0) + (isNewCloudDay ? 1 : 0),
+            prog.totalActiveDays || 1
+          );
           target.qualified = true;
           if (hofDelta !== 0) {
             target.hofCount = Math.max(0, (target.hofCount || 0) + hofDelta);
@@ -1265,6 +1341,7 @@ async function registerClick(payload) {
             name: verifiedUserName,
             clicks: nextAllTimeClicks,
             hofCount: Math.max(0, prog.hofCount || 0),
+            activeDays: Math.max(1, prog.totalActiveDays || 1),
             stars: { ...prog.stars },
             signatureHit: prog.signatureHit ? { ...prog.signatureHit } : null,
             rank: list.length + 1,
@@ -1295,6 +1372,9 @@ async function registerClick(payload) {
           if (wTarget) {
             wTarget.name = verifiedUserName;
             wTarget.clicks = (wTarget.clicks || 0) + 1;
+            if (isNewCloudDay) {
+              wTarget.activeDays = Math.min(7, (wTarget.activeDays || 0) + 1);
+            }
             wTarget.qualified = true;
             if (hofDelta !== 0) {
               wTarget.hofCount = Math.max(0, (wTarget.hofCount || 0) + hofDelta);
@@ -1313,6 +1393,10 @@ async function registerClick(payload) {
                 currentWeekKey === LAUNCH_WEEK_KEY
                   ? Math.max(0, prog.hofCount || 0)
                   : Math.max(0, hofDelta),
+              activeDays:
+                currentWeekKey === LAUNCH_WEEK_KEY
+                  ? Math.min(7, Math.max(1, prog.totalActiveDays || 1))
+                  : 1,
               stars:
                 currentWeekKey === LAUNCH_WEEK_KEY
                   ? { ...prog.stars }
@@ -1477,18 +1561,34 @@ function mapCloudPlayer(uid, val, currentWeekKey) {
       : null;
 
   const storedWk = val && typeof val.wk === 'string' ? val.wk : null;
+  const lastCloudDay = val && typeof val.ld === 'string' ? val.ld : null;
+  const activeDays =
+    val && typeof val.d === 'number'
+      ? Math.max(0, Math.floor(val.d))
+      : clicks > 0
+        ? 1
+        : 0;
+
   let weeklyClicks = 0;
   let weeklyHofCount = 0;
+  let weeklyActiveDays = 0;
   let weeklyStars = createEmptyStars();
 
   if (storedWk === currentWeekKey) {
     weeklyClicks = Math.max(0, Math.floor(Number(val.wc) || 0));
     weeklyHofCount = Math.max(0, Math.floor(Number(val.wh) || 0));
+    weeklyActiveDays =
+      typeof val.wd === 'number'
+        ? Math.max(0, Math.floor(val.wd))
+        : weeklyClicks > 0
+          ? 1
+          : 0;
     weeklyStars = parseCloudStars(val.wst);
   } else if (!storedWk && currentWeekKey === LAUNCH_WEEK_KEY) {
     // Launch week continuity: all day-1 activity occurred in 2026-W53
     weeklyClicks = clicks;
     weeklyHofCount = hofCount;
+    weeklyActiveDays = clicks > 0 ? Math.max(1, activeDays) : 0;
     weeklyStars = { ...stars };
   }
 
@@ -1497,11 +1597,14 @@ function mapCloudPlayer(uid, val, currentWeekKey) {
     name: String((val && val.nm) || 'Player'),
     clicks,
     hofCount,
+    activeDays,
+    lastCloudDay,
     stars,
     signatureHit,
     weekKey: storedWk,
     weeklyClicks,
     weeklyHofCount,
+    weeklyActiveDays,
     weeklyStars,
   };
 }
@@ -1603,6 +1706,7 @@ async function getLeaderboard(options) {
           name: p.name,
           clicks: p.weeklyClicks,
           hofCount: p.weeklyHofCount,
+          activeDays: p.weeklyActiveDays,
           stars: { ...p.weeklyStars },
           signatureHit: p.signatureHit ? { ...p.signatureHit } : null,
           rank: 0,
@@ -1628,11 +1732,17 @@ async function getLeaderboard(options) {
       }
     }
 
-    // Sync local personal click/hof totals & weekKey with cloud truth
+    // Sync local personal click/hof totals, activeDays & weekKey with cloud truth
     if (currentUserEntry) {
       const prog = loadPersonalProgress();
       if (currentUserEntry.clicks > prog.clicks) prog.clicks = currentUserEntry.clicks;
       prog.hofCount = currentUserEntry.hofCount;
+      if ((currentUserEntry.activeDays || 0) > (prog.totalActiveDays || 0)) {
+        prog.totalActiveDays = currentUserEntry.activeDays;
+      }
+      if (currentUserEntry.lastCloudDay) {
+        prog.lastCloudDay = currentUserEntry.lastCloudDay;
+      }
       prog.stars = { ...currentUserEntry.stars };
       prog.signatureHit = currentUserEntry.signatureHit ? { ...currentUserEntry.signatureHit } : null;
       if (currentUserEntry.weekKey === currentWeekKey) {
@@ -1980,6 +2090,11 @@ async function getPlayerProgress(userId) {
     bestRarity: prog.bestRarity || null,
     signatureHit: prog.signatureHit ? { ...prog.signatureHit } : null,
     totalActiveMs: prog.totalActiveMs || 0,
+    totalActiveDays: Math.max(
+      prog.totalActiveDays || 0,
+      prog.streak.best || 0,
+      prog.clicks > 0 ? 1 : 0
+    ),
     streak: {
       current: activeStreak,
       best: prog.streak.best || 0,

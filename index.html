@@ -71,7 +71,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
@@ -178,6 +178,10 @@
               <span class="streak-pill hidden" id="streak-pill">
                 <span aria-hidden="true">🔥</span>
                 <strong id="streak-pill-value">1 Tag</strong>
+              </span>
+              <span class="days-pill hidden" id="days-pill">
+                <span aria-hidden="true">📅</span>
+                <strong id="days-pill-value">1 Tag gesamt</strong>
               </span>
               <span class="tempo-pill hidden" id="tempo-pill">
                 <span aria-hidden="true">⚡</span>
@@ -557,6 +561,18 @@
           <span class="footer-sep" aria-hidden="true">·</span>
           <button type="button" id="privacy-settings-btn" class="footer-legal-btn" data-i18n="footer.privacySettings">Datenschutzeinstellungen</button>
         </div>
+        <div class="footer-right">
+          <button
+            type="button"
+            id="version-open-btn"
+            class="footer-version-btn"
+            aria-haspopup="dialog"
+            aria-controls="changelog-modal"
+            title="Letzte Verbesserung &amp; Versionshinweis anzeigen"
+          >
+            v1.09
+          </button>
+        </div>
       </div>
     </footer>
   </div>
@@ -657,6 +673,32 @@
     </div>
   </div>
 
+  <!-- VERSION / CHANGELOG MODAL -->
+  <div id="changelog-modal" class="rule-modal-backdrop help-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="changelog-modal-title">
+    <div class="rule-modal changelog-modal">
+      <div class="rule-modal-head">
+        <div class="rule-modal-meta">
+          <span class="rule-modal-kicker" data-i18n="changelog.kicker">VERSIONSHINWEIS</span>
+          <span id="changelog-version-badge" class="changelog-version-badge">v1.09</span>
+        </div>
+        <button type="button" id="changelog-modal-close" class="celebration-close" aria-label="Schließen">×</button>
+      </div>
+
+      <h2 id="changelog-modal-title" class="rule-modal-title" data-i18n="changelog.title">Was ist neu in ZeroToN?</h2>
+
+      <div class="changelog-meta-bar">
+        <span id="changelog-headline" class="changelog-headline"></span>
+        <span id="changelog-date" class="changelog-date"></span>
+      </div>
+
+      <ul id="changelog-list" class="changelog-list"></ul>
+
+      <div class="changelog-foot">
+        <button type="button" id="changelog-modal-done" class="dev-btn" data-i18n="changelog.close">Schließen</button>
+      </div>
+    </div>
+  </div>
+
   <!-- PRIVACY / CONSENT BANNER (DSGVO & TDDDG Opt-In for Visitor Counter) -->
   <aside id="consent-banner" class="consent-banner hidden" role="dialog" aria-labelledby="consent-title">
     <div class="consent-content">
@@ -678,9 +720,9 @@
     </div>
   </aside>
 
-  <script src="i18n.js?v=8" defer></script>
+  <script src="i18n.js?v=11" defer></script>
   <script src="rules.js?v=3" defer></script>
   <script src="extras.js?v=3" defer></script>
-  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="app.js?v=11"></script>
 </body>
 </html>

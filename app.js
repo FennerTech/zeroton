@@ -4,7 +4,7 @@
  * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
  */
 
-import { Storage } from './storage.js?v=8';
+import { Storage } from './storage.js?v=11';
 
 const global = window;
 const { I18n, Rules, Extras } = global.ZeroToN;
@@ -63,6 +63,7 @@ const appState = {
   activeCelebration: null,
   activeRuleInfo: null,
   helpModalOpen: false,
+  changelogModalOpen: false,
   infoToastTimer: null,
   nameSavedBadgeTimer: null,
   clickBusy: false,
@@ -89,6 +90,8 @@ const appState = {
     dom.activityClock = document.getElementById('activity-clock');
     dom.streakPill = document.getElementById('streak-pill');
     dom.streakPillValue = document.getElementById('streak-pill-value');
+    dom.daysPill = document.getElementById('days-pill');
+    dom.daysPillValue = document.getElementById('days-pill-value');
     dom.tempoPill = document.getElementById('tempo-pill');
     dom.tempoPillValue = document.getElementById('tempo-pill-value');
     dom.eventPill = document.getElementById('event-pill');
@@ -185,6 +188,15 @@ const appState = {
     dom.helpModalClose = document.getElementById('help-modal-close');
     dom.helpModalDone = document.getElementById('help-modal-done');
 
+    dom.versionOpenBtn = document.getElementById('version-open-btn');
+    dom.changelogModal = document.getElementById('changelog-modal');
+    dom.changelogVersionBadge = document.getElementById('changelog-version-badge');
+    dom.changelogHeadline = document.getElementById('changelog-headline');
+    dom.changelogDate = document.getElementById('changelog-date');
+    dom.changelogList = document.getElementById('changelog-list');
+    dom.changelogModalClose = document.getElementById('changelog-modal-close');
+    dom.changelogModalDone = document.getElementById('changelog-modal-done');
+
     dom.consentBanner = document.getElementById('consent-banner');
     dom.consentAcceptBtn = document.getElementById('consent-accept-btn');
     dom.consentEssentialBtn = document.getElementById('consent-essential-btn');
@@ -256,6 +268,13 @@ const appState = {
     }
     if (dom.helpModalClose) {
       dom.helpModalClose.setAttribute('aria-label', I18n.t('helpModal.closeAria'));
+    }
+    if (dom.versionOpenBtn) {
+      dom.versionOpenBtn.textContent = I18n.t('changelog.version');
+      dom.versionOpenBtn.title = I18n.t('changelog.versionBtnTitle');
+    }
+    if (dom.changelogModalClose) {
+      dom.changelogModalClose.setAttribute('aria-label', I18n.t('changelog.close'));
     }
     dom.ruleModalClose.setAttribute('aria-label', I18n.t('ruleInfo.close'));
     dom.soundToggleBtn.title = I18n.t('stars.soundToggleTitle');
@@ -336,7 +355,7 @@ const appState = {
       dom.radarBanner.classList.add('hidden');
     }
 
-    // Daily Streak Pill
+    // Daily Streak Pill & Total Active Days Pill
     const streak = appState.playerProgress ? appState.playerProgress.streak.current : 0;
     if (streak > 0) {
       const unit = I18n.t(streak === 1 ? 'hero.streakDaySingular' : 'hero.streakDayPlural');
@@ -344,6 +363,25 @@ const appState = {
       dom.streakPill.classList.remove('hidden');
     } else {
       dom.streakPill.classList.add('hidden');
+    }
+
+    const totalDays = Math.max(
+      appState.playerProgress ? appState.playerProgress.totalActiveDays || 0 : 0,
+      localStats ? localStats.activeDays || 0 : 0
+    );
+    if (dom.daysPill && dom.daysPillValue) {
+      if (totalDays > 0) {
+        const dUnit = I18n.t(totalDays === 1 ? 'hero.streakDaySingular' : 'hero.streakDayPlural');
+        dom.daysPillValue.textContent =
+          I18n.formatNumber(totalDays) +
+          ' ' +
+          dUnit +
+          ' ' +
+          I18n.t('hero.activeDaysTotalSuffix');
+        dom.daysPill.classList.remove('hidden');
+      } else {
+        dom.daysPill.classList.add('hidden');
+      }
     }
 
     // Live Tempo Pill (Clicks Per Minute + Overdrive glow at >= 20/min)
@@ -829,6 +867,10 @@ const appState = {
     tdHof.className = 'num';
     tdHof.textContent = I18n.formatNumber(player.hofCount);
 
+    const tdDays = document.createElement('td');
+    tdDays.className = 'num';
+    tdDays.textContent = I18n.formatNumber(player.activeDays || 0);
+
     const tdStars = document.createElement('td');
     tdStars.appendChild(createStarBadgesCell(player.stars));
 
@@ -839,6 +881,7 @@ const appState = {
     tr.appendChild(tdRank);
     tr.appendChild(tdName);
     tr.appendChild(tdHof);
+    tr.appendChild(tdDays);
     tr.appendChild(tdStars);
     tr.appendChild(tdClicks);
     return tr;
@@ -945,6 +988,7 @@ const appState = {
     }
 
     const hofDiff = Math.max(0, nextRival.hofCount - currentUserStats.hofCount);
+    const daysDiff = Math.max(0, (nextRival.activeDays || 0) - (currentUserStats.activeDays || 0));
     let msg;
     if (hofDiff > 0) {
       msg = I18n.t('leaderboard.rivalNeedHof')
@@ -952,8 +996,14 @@ const appState = {
         .replace('{diff}', I18n.formatNumber(hofDiff))
         .replace('{targetRank}', I18n.formatNumber(nextRival.rank))
         .replace('{name}', nextRival.name);
+    } else if (daysDiff > 0) {
+      msg = I18n.t('leaderboard.rivalNeedDays')
+        .replace('{rank}', I18n.formatNumber(currentUserStats.rank))
+        .replace('{diff}', I18n.formatNumber(daysDiff))
+        .replace('{targetRank}', I18n.formatNumber(nextRival.rank))
+        .replace('{name}', nextRival.name);
     } else {
-      // Tied on special numbers — determine which noble star tier breaks the tie (Rhodium -> Iron)
+      // Tied on special numbers & active days — determine which noble star tier breaks the tie (Rhodium -> Iron)
       const order = ['rhodium', 'gold', 'silver', 'copper', 'iron'];
       let decisiveStar = null;
       for (let i = 0; i < order.length; i++) {
@@ -1028,6 +1078,7 @@ const appState = {
       { key: 'leaderboard.colRank', cls: '' },
       { key: 'leaderboard.colPlayer', cls: '' },
       { key: 'leaderboard.colMilestones', cls: 'num' },
+      { key: 'leaderboard.colDays', cls: 'num' },
       { key: 'leaderboard.colStars', cls: '' },
       { key: 'leaderboard.colClicks', cls: 'num' },
     ];
@@ -1050,7 +1101,7 @@ const appState = {
       const sepRow = document.createElement('tr');
       sepRow.className = 'lb-separator-row';
       const sepCell = document.createElement('td');
-      sepCell.colSpan = 5;
+      sepCell.colSpan = 6;
       sepCell.textContent =
         '··· ' +
         I18n.t(isWeekly ? 'leaderboard.outsideTopNoteWeekly' : 'leaderboard.outsideTopNote') +
@@ -1352,6 +1403,16 @@ const appState = {
 
     const liveActiveMs = (prog.totalActiveMs || 0) + (appState.pendingActiveTimeMs || 0);
 
+    const totalDaysCount = Math.max(
+      prog.totalActiveDays || 0,
+      appState.leaderboardData.currentUserStats
+        ? appState.leaderboardData.currentUserStats.activeDays || 0
+        : 0
+    );
+    const totalDaysUnit = I18n.t(
+      totalDaysCount === 1 ? 'hero.streakDaySingular' : 'hero.streakDayPlural'
+    );
+
     const statsCards = [
       { label: I18n.t('progressView.statHitRate'), val: hitRateText },
       {
@@ -1368,6 +1429,10 @@ const appState = {
           ' (' +
           I18n.formatNumber(prog.streak.best) +
           ')',
+      },
+      {
+        label: I18n.t('progressView.statTotalDays'),
+        val: '📅 ' + I18n.formatNumber(totalDaysCount) + ' ' + totalDaysUnit,
       },
       { label: I18n.t('progressView.statActiveTime'), val: formatElapsedHMS(liveActiveMs) },
       { label: I18n.t('progressView.statWorldShare'), val: worldSharePct },
@@ -1617,6 +1682,51 @@ const appState = {
     if (!dom.helpModal) return;
     appState.helpModalOpen = false;
     dom.helpModal.classList.add('hidden');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Version / Changelog Modal (Footer v1.08 button)
+  // ---------------------------------------------------------------------------
+
+  function renderChangelogModal() {
+    const cl = I18n.t('changelog');
+    if (!cl || typeof cl !== 'object') return;
+
+    if (dom.changelogVersionBadge) {
+      dom.changelogVersionBadge.textContent = cl.version;
+    }
+    if (dom.changelogHeadline) {
+      dom.changelogHeadline.textContent = cl.headline;
+    }
+    if (dom.changelogDate) {
+      dom.changelogDate.textContent = cl.updatedLabel + ' ' + cl.date;
+    }
+    if (dom.changelogList) {
+      dom.changelogList.innerHTML = '';
+      if (Array.isArray(cl.changes)) {
+        cl.changes.forEach((item) => {
+          const li = document.createElement('li');
+          li.textContent = item;
+          dom.changelogList.appendChild(li);
+        });
+      }
+    }
+  }
+
+  function openChangelogModal() {
+    if (!dom.changelogModal) return;
+    appState.changelogModalOpen = true;
+    renderChangelogModal();
+    dom.changelogModal.classList.remove('hidden');
+    if (dom.changelogModalClose) {
+      dom.changelogModalClose.focus();
+    }
+  }
+
+  function closeChangelogModal() {
+    if (!dom.changelogModal) return;
+    appState.changelogModalOpen = false;
+    dom.changelogModal.classList.add('hidden');
   }
 
   // ---------------------------------------------------------------------------
@@ -2552,6 +2662,9 @@ const appState = {
     if (appState.helpModalOpen) {
       renderHelpModal();
     }
+    if (appState.changelogModalOpen) {
+      renderChangelogModal();
+    }
     renderChronosStarUI(Date.now());
     if (appState.cooldown.endTime <= Date.now()) {
       resetButtonReadyState();
@@ -2637,6 +2750,9 @@ const appState = {
     // Spacebar shortcut when not typing in an input + Escape to close modals & toasts
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (appState.changelogModalOpen) {
+          closeChangelogModal();
+        }
         if (appState.helpModalOpen) {
           closeHelpModal();
         }
@@ -2648,7 +2764,7 @@ const appState = {
         return;
       }
       if (e.code !== 'Space' && e.key !== ' ') return;
-      if (appState.activeRuleInfo || appState.helpModalOpen) return;
+      if (appState.activeRuleInfo || appState.helpModalOpen || appState.changelogModalOpen) return;
       const tag = document.activeElement && document.activeElement.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'SELECT') {
         return;
@@ -2679,6 +2795,24 @@ const appState = {
       dom.helpModal.addEventListener('click', (e) => {
         if (e.target === dom.helpModal) {
           closeHelpModal();
+        }
+      });
+    }
+
+    // Version / Changelog modal opening & closing
+    if (dom.versionOpenBtn) {
+      dom.versionOpenBtn.addEventListener('click', openChangelogModal);
+    }
+    if (dom.changelogModalClose) {
+      dom.changelogModalClose.addEventListener('click', closeChangelogModal);
+    }
+    if (dom.changelogModalDone) {
+      dom.changelogModalDone.addEventListener('click', closeChangelogModal);
+    }
+    if (dom.changelogModal) {
+      dom.changelogModal.addEventListener('click', (e) => {
+        if (e.target === dom.changelogModal) {
+          closeChangelogModal();
         }
       });
     }
