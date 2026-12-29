@@ -71,7 +71,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
@@ -127,17 +127,31 @@
           </div>
         </div>
 
-        <div class="theme-picker" role="group" aria-label="Farbschema wählen" id="theme-picker">
-          <button type="button" class="theme-swatch swatch-cyan active" data-theme-choice="cyan" aria-pressed="true" title="Neon Cyan"></button>
-          <button type="button" class="theme-swatch swatch-amber" data-theme-choice="amber" aria-pressed="false" title="Amber Glow"></button>
-          <button type="button" class="theme-swatch swatch-emerald" data-theme-choice="emerald" aria-pressed="false" title="Smaragd"></button>
-          <button type="button" class="theme-swatch swatch-violet" data-theme-choice="violet" aria-pressed="false" title="Ultraviolett"></button>
-          <button type="button" class="theme-swatch swatch-light" data-theme-choice="light" aria-pressed="false" title="Helles Design"></button>
-          <span class="theme-divider" aria-hidden="true"></span>
-          <button type="button" class="theme-swatch theme-prestige swatch-matrix is-locked" data-theme-choice="matrix" data-prestige="true" aria-pressed="false" title="Matrix Code"></button>
-          <button type="button" class="theme-swatch theme-prestige swatch-plasma is-locked" data-theme-choice="plasma" data-prestige="true" aria-pressed="false" title="Plasma Surge"></button>
-          <button type="button" class="theme-swatch theme-prestige swatch-solar is-locked" data-theme-choice="solar" data-prestige="true" aria-pressed="false" title="Solar Gold"></button>
-          <button type="button" class="theme-swatch theme-prestige swatch-rhodium is-locked" data-theme-choice="rhodium" data-prestige="true" aria-pressed="false" title="Rhodium Prism"></button>
+        <div class="theme-control-wrap" id="theme-control-wrap">
+          <button
+            type="button"
+            id="theme-mobile-toggle"
+            class="theme-mobile-toggle"
+            aria-expanded="false"
+            aria-controls="theme-picker"
+            title="Farbschema wählen"
+          >
+            <span id="theme-mobile-dot" class="theme-mobile-dot swatch-cyan" aria-hidden="true"></span>
+            <span data-i18n="header.themeMobileBtn">Theme</span>
+          </button>
+
+          <div class="theme-picker" role="group" aria-label="Farbschema wählen" id="theme-picker">
+            <button type="button" class="theme-swatch swatch-cyan active" data-theme-choice="cyan" aria-pressed="true" title="Neon Cyan"></button>
+            <button type="button" class="theme-swatch swatch-amber" data-theme-choice="amber" aria-pressed="false" title="Amber Glow"></button>
+            <button type="button" class="theme-swatch swatch-emerald" data-theme-choice="emerald" aria-pressed="false" title="Smaragd"></button>
+            <button type="button" class="theme-swatch swatch-violet" data-theme-choice="violet" aria-pressed="false" title="Ultraviolett"></button>
+            <button type="button" class="theme-swatch swatch-light" data-theme-choice="light" aria-pressed="false" title="Helles Design"></button>
+            <span class="theme-divider" aria-hidden="true"></span>
+            <button type="button" class="theme-swatch theme-prestige swatch-matrix is-locked" data-theme-choice="matrix" data-prestige="true" aria-pressed="false" title="Matrix Code"></button>
+            <button type="button" class="theme-swatch theme-prestige swatch-plasma is-locked" data-theme-choice="plasma" data-prestige="true" aria-pressed="false" title="Plasma Surge"></button>
+            <button type="button" class="theme-swatch theme-prestige swatch-solar is-locked" data-theme-choice="solar" data-prestige="true" aria-pressed="false" title="Solar Gold"></button>
+            <button type="button" class="theme-swatch theme-prestige swatch-rhodium is-locked" data-theme-choice="rhodium" data-prestige="true" aria-pressed="false" title="Rhodium Prism"></button>
+          </div>
         </div>
 
         <div class="lang-switch" role="group" aria-label="Sprache umschalten" id="lang-switch">
@@ -572,7 +586,7 @@
             aria-controls="changelog-modal"
             title="Letzte Verbesserung &amp; Versionshinweis anzeigen"
           >
-            v1.11
+            v1.13
           </button>
         </div>
       </div>
@@ -681,7 +695,7 @@
       <div class="rule-modal-head">
         <div class="rule-modal-meta">
           <span class="rule-modal-kicker" data-i18n="changelog.kicker">VERSIONSHINWEIS</span>
-          <span id="changelog-version-badge" class="changelog-version-badge">v1.11</span>
+          <span id="changelog-version-badge" class="changelog-version-badge">v1.13</span>
         </div>
         <button type="button" id="changelog-modal-close" class="celebration-close" aria-label="Schließen">×</button>
       </div>
@@ -722,9 +736,9 @@
     </div>
   </aside>
 
-  <script src="i18n.js?v=15" defer></script>
+  <script src="i18n.js?v=17" defer></script>
   <script src="rules.js?v=3" defer></script>
   <script src="extras.js?v=13" defer></script>
-  <script type="module" src="app.js?v=14"></script>
+  <script type="module" src="app.js?v=17"></script>
 </body>
 </html>

@@ -59,6 +59,7 @@ const KEYS = {
   CONSENT: 'zeroton_consent_timestamp_v1',
   CONSENT_PREFS: 'zeroton_consent_v2',
   NAME_HINT: 'zeroton_name_hint_seen_v1',
+  NAME_CUSTOMIZED: 'zeroton_name_customized_v1',
   NAME_RESERVED: 'zeroton_name_reserved_v1',
   ACTIVITY_CYCLE: 'zeroton_activity_cycle_v1',
 };
@@ -654,6 +655,36 @@ function saveConsentRecord(visitorCounterAllowed) {
   return record;
 }
 
+function isDefaultGeneratedName(name) {
+  return /^Zero-[0-9A-F]{4}$/i.test(String(name || '').trim());
+}
+
+function hasCustomizedName(currentName) {
+  try {
+    if (localStorage.getItem(KEYS.NAME_CUSTOMIZED)) {
+      return true;
+    }
+    const candidate = currentName || (getOrCreateLocalUser().name || '');
+    if (candidate && !isDefaultGeneratedName(candidate)) {
+      localStorage.setItem(KEYS.NAME_CUSTOMIZED, new Date().toISOString());
+      return true;
+    }
+    return false;
+  } catch (_err) {
+    return false;
+  }
+}
+
+function markNameCustomized() {
+  const nowIso = new Date().toISOString();
+  try {
+    localStorage.setItem(KEYS.NAME_CUSTOMIZED, nowIso);
+  } catch (_err) {
+    // ignore
+  }
+  return nowIso;
+}
+
 function hasSeenNameHint() {
   try {
     return Boolean(localStorage.getItem(KEYS.NAME_HINT));
@@ -978,6 +1009,9 @@ async function updatePlayerName(userId, newName) {
       localStorage.setItem(KEYS.USER, JSON.stringify(localUser));
       localStorage.setItem(KEYS.NAME_RESERVED, uid + ':' + newKey);
       cache.verifiedNameSessionKey = uid + ':' + newKey;
+      if (!isDefaultGeneratedName(safeName)) {
+        markNameCustomized();
+      }
     }
 
     invalidateListCaches();
@@ -2255,6 +2289,9 @@ async function importProfileBackup(backup) {
     name: sanitizeName(backup.user.name, 'Zero-User'),
   };
   localStorage.setItem(KEYS.USER, JSON.stringify(restoredUser));
+  if (!isDefaultGeneratedName(restoredUser.name)) {
+    markNameCustomized();
+  }
 
   if (backup.prefs) {
     if (backup.prefs.lang) saveLanguage(backup.prefs.lang);
@@ -2320,6 +2357,8 @@ export const Storage = {
   saveConsentRecord,
   hasSeenNameHint,
   markNameHintSeen,
+  hasCustomizedName,
+  markNameCustomized,
   getActivityCycle,
   saveActivityCycle,
   resetActivityCycle,

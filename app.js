@@ -4,7 +4,7 @@
  * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
  */
 
-import { Storage } from './storage.js?v=14';
+import { Storage } from './storage.js?v=17';
 
 const global = window;
 const { I18n, Rules, Extras } = global.ZeroToN;
@@ -80,6 +80,9 @@ const appState = {
     dom.nameHintPopover = document.getElementById('name-hint-popover');
     dom.nameHintEdit = document.getElementById('name-hint-edit');
     dom.nameHintClose = document.getElementById('name-hint-close');
+    dom.themeControlWrap = document.getElementById('theme-control-wrap');
+    dom.themeMobileToggle = document.getElementById('theme-mobile-toggle');
+    dom.themeMobileDot = document.getElementById('theme-mobile-dot');
     dom.themePicker = document.getElementById('theme-picker');
     dom.themeSwatches = Array.from(document.querySelectorAll('.theme-swatch'));
     dom.langSwitch = document.getElementById('lang-switch');
@@ -257,6 +260,9 @@ const appState = {
     dom.playerNameInput.title = I18n.t('header.nameTooltip');
     dom.langSwitch.setAttribute('aria-label', I18n.t('header.langSwitchAria'));
     dom.themePicker.setAttribute('aria-label', I18n.t('header.themeSwitchAria'));
+    if (dom.themeMobileToggle) {
+      dom.themeMobileToggle.title = I18n.t('header.themeSwitchAria');
+    }
     if (dom.lbModeSwitch) {
       dom.lbModeSwitch.setAttribute('aria-label', I18n.t('leaderboard.modeAria'));
     }
@@ -504,7 +510,6 @@ const appState = {
     if (!dom.nameHintPopover.classList.contains('hidden')) {
       dom.nameHintPopover.classList.add('hidden');
       dom.nameControl.classList.remove('has-hint');
-      Storage.markNameHintSeen();
     }
   }
 
@@ -1849,9 +1854,16 @@ const appState = {
     });
   }
 
+  function closeMobileThemePicker() {
+    if (!dom.themeControlWrap || !dom.themeMobileToggle) return;
+    dom.themeControlWrap.classList.remove('is-open');
+    dom.themeMobileToggle.setAttribute('aria-expanded', 'false');
+  }
+
   function applyTheme(theme) {
     const requested = theme || 'cyan';
     if (Storage.PRESTIGE_THEMES.includes(requested) && appState.playerProgress && !isThemeUnlocked(requested)) {
+      closeMobileThemePicker();
       showInfoToast(
         I18n.t('header.themeLockedTitle'),
         I18n.t('header.themeUnlockReq.' + requested),
@@ -1864,11 +1876,17 @@ const appState = {
     appState.currentTheme = normalized;
     document.documentElement.dataset.theme = normalized;
 
+    if (dom.themeMobileDot) {
+      dom.themeMobileDot.className = 'theme-mobile-dot swatch-' + normalized;
+    }
+
     dom.themeSwatches.forEach((swatch) => {
       const isCurrent = swatch.dataset.themeChoice === normalized;
       swatch.classList.toggle('active', isCurrent);
       swatch.setAttribute('aria-pressed', String(isCurrent));
     });
+
+    closeMobileThemePicker();
   }
 
   // ---------------------------------------------------------------------------
@@ -2825,6 +2843,7 @@ const appState = {
     // Spacebar shortcut when not typing in an input + Escape to close modals & toasts
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        closeMobileThemePicker();
         if (appState.changelogModalOpen) {
           closeChangelogModal();
         }
@@ -2914,6 +2933,24 @@ const appState = {
     };
     document.addEventListener('pointerdown', unlockAudioOnce, { once: true });
     document.addEventListener('keydown', unlockAudioOnce, { once: true });
+
+    // Mobile Theme Picker toggle + outside-click dismissal
+    if (dom.themeMobileToggle && dom.themeControlWrap) {
+      dom.themeMobileToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = !dom.themeControlWrap.classList.contains('is-open');
+        dom.themeControlWrap.classList.toggle('is-open', willOpen);
+        dom.themeMobileToggle.setAttribute('aria-expanded', String(willOpen));
+      });
+      document.addEventListener('click', (e) => {
+        if (
+          dom.themeControlWrap.classList.contains('is-open') &&
+          !dom.themeControlWrap.contains(e.target)
+        ) {
+          closeMobileThemePicker();
+        }
+      });
+    }
 
     // Theme color swatches
     dom.themeSwatches.forEach((swatch) => {
@@ -3201,14 +3238,14 @@ const appState = {
     applyStaticTranslations();
     renderRulesOverview();
 
-    // 4. Privacy / consent banner (DSGVO Opt-In) + one-time name hint (first visit)
+    // 4. Privacy / consent banner (DSGVO Opt-In) + name reminder on visits until player picks a custom name
     const consentRecord = Storage.getConsentRecord();
     if (!consentRecord) {
       dom.consentBanner.classList.remove('hidden');
     } else {
       applyConsentState(consentRecord);
     }
-    if (!Storage.hasSeenNameHint()) {
+    if (!Storage.hasCustomizedName(appState.localUser.name)) {
       dom.nameHintPopover.classList.remove('hidden');
       dom.nameControl.classList.add('has-hint');
     }
