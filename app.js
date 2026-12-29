@@ -4,7 +4,7 @@
  * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
  */
 
-import { Storage } from './storage.js?v=17';
+import { Storage } from './storage.js?v=19';
 
 const global = window;
 const { I18n, Rules, Extras } = global.ZeroToN;
@@ -899,6 +899,10 @@ const appState = {
     const res = await Storage.setHallEngraving(appState.localUser.userId, entry.id, answer);
     if (res.errorType) {
       handleFirebaseError(res.errorType);
+      return;
+    }
+    if (res.inappropriate) {
+      showInfoToast('hallOfFame.engraveBlockedTitle', 'hallOfFame.engraveBlockedBody');
       return;
     }
     if (!res.success) return;
@@ -2556,6 +2560,17 @@ const appState = {
       appState.playerProgress = playerProgress;
 
       syncThemeSwatchTooltips();
+      // If an admin renamed this player in Firebase (locked: true), sync header input immediately
+      if (
+        leaderboardData.currentUserStats &&
+        leaderboardData.currentUserStats.nameLocked &&
+        leaderboardData.currentUserStats.name &&
+        leaderboardData.currentUserStats.name !== appState.localUser.name
+      ) {
+        appState.localUser.name = leaderboardData.currentUserStats.name;
+        dom.playerNameInput.value = appState.localUser.name;
+        dismissNameHint();
+      }
       renderCounterAndStats();
       renderHallOfFame();
       renderLeaderboard();
@@ -2764,6 +2779,26 @@ const appState = {
     }
   }
 
+  function formatNameCooldownDuration(ms) {
+    const totalMins = Math.max(1, Math.ceil(ms / 60000));
+    const days = Math.floor(totalMins / (60 * 24));
+    const hours = Math.floor((totalMins % (60 * 24)) / 60);
+    const mins = totalMins % 60;
+    const isDe = I18n.getLanguage() === 'de';
+
+    if (days > 0) {
+      const dLabel = isDe ? (days === 1 ? 'Tag' : 'Tagen') : days === 1 ? 'day' : 'days';
+      const hLabel = isDe ? 'Std.' : 'h';
+      return hours > 0 ? days + ' ' + dLabel + ', ' + hours + ' ' + hLabel : days + ' ' + dLabel;
+    }
+    if (hours > 0) {
+      const hLabel = isDe ? 'Std.' : 'h';
+      const mLabel = isDe ? 'Min.' : 'm';
+      return mins > 0 ? hours + ' ' + hLabel + ', ' + mins + ' ' + mLabel : hours + ' ' + hLabel;
+    }
+    return mins + ' ' + (isDe ? 'Min.' : 'min');
+  }
+
   async function commitPlayerName() {
     const raw = dom.playerNameInput.value;
     const trimmed = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 20);
@@ -2772,6 +2807,29 @@ const appState = {
       return;
     }
     const updated = await Storage.updatePlayerName(appState.localUser.userId, trimmed);
+    if (updated.locked) {
+      appState.localUser.name = updated.name;
+      dom.playerNameInput.value = updated.name;
+      showInfoToast('header.nameLockedTitle', 'header.nameLockedBody');
+      return;
+    }
+
+    if (updated.inappropriate) {
+      dom.playerNameInput.value = appState.localUser.name;
+      showInfoToast('header.nameBlockedTitle', 'header.nameBlockedBody');
+      return;
+    }
+
+    if (updated.cooldown) {
+      dom.playerNameInput.value = appState.localUser.name;
+      const waitText = formatNameCooldownDuration(updated.remainingMs);
+      const bodyMsg = I18n.t('header.nameCooldownBody')
+        .replace('{time}', waitText)
+        .replace(/\.\.$/, '.');
+      showInfoToast(I18n.t('header.nameCooldownTitle'), bodyMsg, true);
+      return;
+    }
+
     if (updated.taken) {
       dom.playerNameInput.value = appState.localUser.name;
       showInfoToast(

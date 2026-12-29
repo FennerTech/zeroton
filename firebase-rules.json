@@ -1,0 +1,70 @@
+{
+  "rules": {
+    ".read": true,
+    ".write": false,
+
+    "state": {
+      ".read": true,
+      ".write": "newData.hasChildren(['c', 'm']) && newData.child('c').isNumber() && newData.child('c').val() >= 1 && ((!data.exists() && newData.child('c').val() == 1) || (data.exists() && newData.child('c').val() == data.child('c').val() + 1)) && newData.child('m').isNumber() && newData.child('m').val() > newData.child('c').val() && (!newData.child('last99User').exists() || (newData.child('last99User').isString() && newData.child('last99User').val().length <= 40)) && (!newData.child('last99Key').exists() || (newData.child('last99Key').isString() && newData.child('last99Key').val().length <= 60)) && (!newData.child('last00User').exists() || (newData.child('last00User').isString() && newData.child('last00User').val().length <= 40))"
+    },
+
+    "hallOfFame": {
+      ".read": true,
+      ".indexOn": ["t", "n"],
+      "$entryId": {
+        ".write": "(!data.exists() && newData.hasChildren(['n', 'u', 'nm', 'r', 'rar', 't']) && newData.child('n').isNumber() && newData.child('n').val() >= 1 && newData.child('u').isString() && newData.child('u').val().length >= 3 && newData.child('u').val().length <= 40 && newData.child('nm').isString() && newData.child('nm').val().length >= 1 && newData.child('nm').val().length <= 20 && newData.child('rar').isString() && (newData.child('rar').val() == 'bronze' || newData.child('rar').val() == 'silver' || newData.child('rar').val() == 'gold' || newData.child('rar').val() == 'legendary') && newData.child('t').isNumber() && (!newData.child('e').exists() || (newData.child('e').isString() && newData.child('e').val().length <= 40))) || (data.exists() && !newData.exists() && data.child('n').val() % 100 == 99 && root.child('state/c').val() == data.child('n').val() + 1 && root.child('state/last00User').val() == data.child('u').val()) || (data.exists() && newData.exists() && newData.child('n').val() == data.child('n').val() && newData.child('u').val() == data.child('u').val() && newData.child('t').val() == data.child('t').val() && newData.child('nm').isString() && newData.child('nm').val().length >= 1 && newData.child('nm').val().length <= 20 && (!newData.child('e').exists() || (newData.child('e').isString() && newData.child('e').val().length <= 40)))"
+      }
+    },
+
+    "players": {
+      ".read": true,
+      ".indexOn": ["c", "h"],
+      "$userId": {
+        ".write": "$userId.length >= 3 && $userId.length <= 40 && newData.exists()",
+        "nm": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20 && !newData.val().contains('.') && !newData.val().contains('#') && !newData.val().contains('$') && !newData.val().contains('[') && !newData.val().contains(']') && !newData.val().contains('/') && (!root.child('usernames/' + newData.val().toLowerCase()).exists() || root.child('usernames/' + newData.val().toLowerCase()).val() == $userId)"
+        },
+        "c": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && (!data.exists() || (newData.val() >= data.val() && newData.val() <= data.val() + 1))"
+        },
+        "h": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && (!data.exists() || (newData.val() >= data.val() - 1 && newData.val() <= data.val() + 1))"
+        },
+        "st": {
+          "i": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && (!data.exists() || newData.val() <= data.val() + 1)"
+          },
+          "co": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && (!data.exists() || newData.val() <= data.val() + 1)"
+          },
+          "s": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && (!data.exists() || newData.val() <= data.val() + 1)"
+          },
+          "g": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && (!data.exists() || newData.val() <= data.val() + 1)"
+          },
+          "r": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && (!data.exists() || newData.val() <= data.val() + 1)"
+          }
+        },
+        "sig": {
+          ".validate": "newData.hasChildren(['n', 'rar']) && newData.child('n').isNumber() && newData.child('rar').isString()"
+        }
+      }
+    },
+
+    "eras": {
+      ".read": true,
+      "$eraId": {
+        ".write": "!data.exists() && newData.hasChildren(['n', 't', 'u', 'nm']) && newData.child('n').isNumber() && root.child('state/c').val() >= newData.child('n').val() && newData.child('nm').isString() && newData.child('nm').val().length >= 1 && newData.child('nm').val().length <= 20"
+      }
+    },
+
+    "usernames": {
+      ".read": true,
+      "$nameKey": {
+        ".write": "$nameKey.length >= 1 && $nameKey.length <= 20 && ((!data.exists() && newData.isString() && newData.val().length >= 3 && newData.val().length <= 40) || (data.exists() && !newData.exists()) || (data.exists() && newData.isString() && newData.val() == data.val()))"
+      }
+    }
+  }
+}

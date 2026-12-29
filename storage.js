@@ -60,12 +60,15 @@ const KEYS = {
   CONSENT_PREFS: 'zeroton_consent_v2',
   NAME_HINT: 'zeroton_name_hint_seen_v1',
   NAME_CUSTOMIZED: 'zeroton_name_customized_v1',
+  NAME_CHANGED_AT: 'zeroton_name_changed_at_v1',
+  NAME_LOCKED: 'zeroton_name_locked_v1',
   NAME_RESERVED: 'zeroton_name_reserved_v1',
   ACTIVITY_CYCLE: 'zeroton_activity_cycle_v1',
 };
 
 const STANDARD_COOLDOWN_MS = 1000;
 const CELEBRATION_COOLDOWN_MS = 5000;
+const NAME_CHANGE_COOLDOWN_MS = 7 * 24 * 3600 * 1000; // 7 days between custom name changes
 const MYSTERY_MIN_STEP = 200;
 const MYSTERY_MAX_STEP = 500;
 
@@ -164,6 +167,234 @@ function sanitizeName(rawName, fallback) {
 
 function normalizeUsernameKey(name) {
   return sanitizeName(name, '').toLowerCase();
+}
+
+// ---------------------------------------------------------------------------
+// Content Moderation Filter (DE + EN profanity, hate speech, leetspeak, URLs)
+// ---------------------------------------------------------------------------
+
+// Unambiguous severe stems checked after leetspeak & separator normalization
+const BLOCKED_STEMS = [
+  'hitler',
+  'adolfhitler',
+  'nazi',
+  'neonazi',
+  'heilhitler',
+  'siegheil',
+  'holocaust',
+  'auschwitz',
+  'swastika',
+  'hakenkreuz',
+  'judensau',
+  'untermensch',
+  'kanake',
+  'nigger',
+  'nigga',
+  'neger',
+  'faggot',
+  'retard',
+  'spast',
+  'behindert',
+  'missgeburt',
+  'hurensohn',
+  'hurentochter',
+  'nutte',
+  'schlampe',
+  'fotze',
+  'wichser',
+  'wixer',
+  'arschloch',
+  'arschkriecher',
+  'drecksau',
+  'scheiss',
+  'scheiß',
+  'bastard',
+  'vollidiot',
+  'pimmel',
+  'penis',
+  'vagina',
+  'schwanzlutscher',
+  'fickdich',
+  'ficken',
+  'ficker',
+  'vergewaltig',
+  'fuck',
+  'motherfuck',
+  'shithead',
+  'bullshit',
+  'bitch',
+  'asshole',
+  'cunt',
+  'whore',
+  'slut',
+  'dickhead',
+  'cocksuck',
+  'blowjob',
+  'handjob',
+  'pornhub',
+  'xvideos',
+  'onlyfans',
+  'pedophil',
+  'paedophil',
+  'pädophil',
+  'rapist',
+  'kys',
+];
+
+// Shorter terms checked strictly on whole-word boundaries to avoid false positives (e.g. "Classic", "Kassel")
+const BLOCKED_EXACT_WORDS = new Set([
+  'fick',
+  'fuck',
+  'shit',
+  'cunt',
+  'dick',
+  'cock',
+  'porn',
+  'porno',
+  'sex',
+  'sexy',
+  'anal',
+  'rape',
+  'nude',
+  'nudes',
+  'tits',
+  'titten',
+  'boobs',
+  'milf',
+  'fag',
+  'nazi',
+  'nsdap',
+  'ss',
+  'sa',
+  'kz',
+  'hh',
+  'ah',
+  '88',
+  '1488',
+  'acab',
+  'idiot',
+  'depp',
+  'trottel',
+  'opfer',
+  'hure',
+  'arsch',
+  'kacke',
+  'pisse',
+  'fotz',
+  'wix',
+  'cum',
+  'jizz',
+  'whore',
+  'bitch',
+  'slut',
+  'ass',
+]);
+
+const URL_SPAM_REGEX =
+  /(https?:\/\/|www\.|discord\.gg|t\.me\/|\b[a-z0-9-]+\.(com|de|net|org|io|gg|xyz|ru|cn|info|biz|shop|tk)\b)/i;
+
+function normalizeForFilter(raw) {
+  const lower = String(raw || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ß/g, 'ss')
+    .replace(/ä/g, 'a')
+    .replace(/ö/g, 'o')
+    .replace(/ü/g, 'u');
+
+  const deLeet = lower
+    .replace(/0/g, 'o')
+    .replace(/[1!|]/g, 'i')
+    .replace(/3/g, 'e')
+    .replace(/[4@]/g, 'a')
+    .replace(/[5$]/g, 's')
+    .replace(/7/g, 't')
+    .replace(/8/g, 'b')
+    .replace(/9/g, 'g');
+
+  const compact = deLeet.replace(/[^a-z]/g, '').replace(/(.)\1{2,}/g, '$1$1');
+  const ultraCompact = deLeet.replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1');
+
+  return { lower, deLeet, compact, ultraCompact };
+}
+
+function isTextAppropriate(rawText) {
+  const str = String(rawText || '').trim();
+  if (!str) return true;
+
+  if (URL_SPAM_REGEX.test(str)) {
+    return false;
+  }
+
+  const { lower, deLeet, compact, ultraCompact } = normalizeForFilter(str);
+
+  const rawTokens = lower.split(/[^a-z0-9äöüß]+/).filter(Boolean);
+  for (let i = 0; i < rawTokens.length; i++) {
+    if (BLOCKED_EXACT_WORDS.has(rawTokens[i])) {
+      return false;
+    }
+  }
+  const leetTokens = deLeet.split(/[^a-z0-9]+/).filter(Boolean);
+  for (let i = 0; i < leetTokens.length; i++) {
+    if (BLOCKED_EXACT_WORDS.has(leetTokens[i])) {
+      return false;
+    }
+  }
+
+  for (let i = 0; i < BLOCKED_STEMS.length; i++) {
+    const stem = BLOCKED_STEMS[i];
+    if (compact.includes(stem) || ultraCompact.includes(stem.replace(/(.)\1+/g, '$1'))) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function getLastNameChangedAt() {
+  try {
+    const raw = Number(localStorage.getItem(KEYS.NAME_CHANGED_AT));
+    return Number.isFinite(raw) && raw > 0 ? raw : 0;
+  } catch (_err) {
+    return 0;
+  }
+}
+
+function saveLastNameChangedAt(ts) {
+  const val = Number(ts) || Date.now();
+  try {
+    localStorage.setItem(KEYS.NAME_CHANGED_AT, String(val));
+  } catch (_err) {
+    // ignore
+  }
+  return val;
+}
+
+function getNameChangeCooldownRemainingMs() {
+  const lastAt = getLastNameChangedAt();
+  if (!lastAt) return 0;
+  return Math.max(0, lastAt + NAME_CHANGE_COOLDOWN_MS - Date.now());
+}
+
+function isLocalNameLocked() {
+  try {
+    return localStorage.getItem(KEYS.NAME_LOCKED) === '1';
+  } catch (_err) {
+    return false;
+  }
+}
+
+function setLocalNameLocked(locked) {
+  try {
+    if (locked) {
+      localStorage.setItem(KEYS.NAME_LOCKED, '1');
+    } else {
+      localStorage.removeItem(KEYS.NAME_LOCKED);
+    }
+  } catch (_err) {
+    // ignore
+  }
 }
 
 function createEmptyStars() {
@@ -957,10 +1188,69 @@ async function updatePlayerName(userId, newName) {
   if (!newKey) {
     return { userId: uid, name: oldName, reason: 'invalid' };
   }
+  if (newKey === oldKey && safeName === oldName) {
+    return { userId: uid, name: oldName };
+  }
 
-  // 1. Fresh server check + atomic claim in /usernames/{normalizedKey}
+  // 0a. Admin moderation lock check
+  if (isLocalNameLocked()) {
+    return { userId: uid, name: oldName, locked: true };
+  }
+
+  // 0b. Content moderation filter on BOTH raw input (catches URLs with dots/slashes) and sanitized text
+  if (!isTextAppropriate(newName) || !isTextAppropriate(safeName)) {
+    return {
+      userId: uid,
+      name: oldName,
+      inappropriate: true,
+      attemptedName: safeName,
+    };
+  }
+
+  // 0c. 7-day cooldown check (first change away from auto-generated Zero-XXXX is always free!)
+  const isFirstCustomChange = isDefaultGeneratedName(oldName) && getLastNameChangedAt() === 0;
+  if (!isFirstCustomChange) {
+    const remainingMs = getNameChangeCooldownRemainingMs();
+    if (remainingMs > 0) {
+      return {
+        userId: uid,
+        name: oldName,
+        cooldown: true,
+        remainingMs,
+      };
+    }
+  }
+
+  // 1. Fresh server check (admin lock + cloud cooldown + unique claim in /usernames/{normalizedKey})
   try {
     exitStandby();
+
+    try {
+      const ownSnap = await get(ref(db, 'players/' + uid));
+      if (ownSnap.exists()) {
+        const ownVal = ownSnap.val();
+        if (ownVal && ownVal.locked === true) {
+          setLocalNameLocked(true);
+          if (typeof ownVal.nm === 'string' && ownVal.nm.trim()) {
+            localUser.name = ownVal.nm.trim();
+            localStorage.setItem(KEYS.USER, JSON.stringify(localUser));
+          }
+          return { userId: uid, name: localUser.name, locked: true };
+        }
+        if (ownVal && typeof ownVal.nc === 'number' && ownVal.nc > getLastNameChangedAt()) {
+          saveLastNameChangedAt(ownVal.nc);
+          if (!isFirstCustomChange) {
+            const cloudRem = Math.max(0, ownVal.nc + NAME_CHANGE_COOLDOWN_MS - Date.now());
+            if (cloudRem > 0) {
+              return { userId: uid, name: oldName, cooldown: true, remainingMs: cloudRem };
+            }
+          }
+        }
+      }
+    } catch (_checkErr) {
+      // Proceed to reservation check if read failed
+    }
+
     const targetRef = ref(db, 'usernames/' + newKey);
     const existingSnap = await get(targetRef);
     if (existingSnap.exists() && existingSnap.val() !== uid) {
@@ -988,8 +1278,10 @@ async function updatePlayerName(userId, newName) {
       };
     }
 
-    // 2. Write display name to /players/{uid} (validated server-side against /usernames)
-    await update(ref(db, 'players/' + uid), { nm: safeName });
+    const changedAt = Date.now();
+
+    // 2. Write display name + cooldown timestamp to /players/{uid}
+    await update(ref(db, 'players/' + uid), { nm: safeName, nc: changedAt });
 
     // 3. Release old username key if it belonged to this user and changed
     if (oldKey && oldKey !== newKey) {
@@ -1009,6 +1301,7 @@ async function updatePlayerName(userId, newName) {
       localStorage.setItem(KEYS.USER, JSON.stringify(localUser));
       localStorage.setItem(KEYS.NAME_RESERVED, uid + ':' + newKey);
       cache.verifiedNameSessionKey = uid + ':' + newKey;
+      saveLastNameChangedAt(changedAt);
       if (!isDefaultGeneratedName(safeName)) {
         markNameCustomized();
       }
@@ -1213,9 +1506,12 @@ async function registerClick(payload) {
     const todayLocalKey = getLocalDateKey();
     const progBefore = loadPersonalProgress();
     const playerPatch = {
-      nm: verifiedUserName,
       c: increment(1),
     };
+    // Never overwrite an admin-moderated name in Firebase
+    if (!isLocalNameLocked()) {
+      playerPatch.nm = verifiedUserName;
+    }
     if (hofDelta !== 0) {
       playerPatch.h = increment(hofDelta);
     }
@@ -1736,6 +2032,8 @@ function mapCloudPlayer(uid, val, currentWeekKey) {
     hofCount,
     activeDays,
     lastCloudDay,
+    nameLocked: Boolean(val && val.locked === true),
+    nameChangedAt: val && typeof val.nc === 'number' ? val.nc : 0,
     stars,
     signatureHit,
     weekKey: storedWk,
@@ -1869,8 +2167,23 @@ async function getLeaderboard(options) {
       }
     }
 
-    // Sync local personal click/hof totals, activeDays & weekKey with cloud truth
+    // Sync local personal click/hof totals, activeDays, admin moderation lock & weekKey with cloud truth
     if (currentUserEntry) {
+      if (currentUserEntry.nameLocked) {
+        setLocalNameLocked(true);
+        const lu = getOrCreateLocalUser();
+        if (currentUserEntry.name && currentUserEntry.name !== lu.name) {
+          lu.name = currentUserEntry.name;
+          localStorage.setItem(KEYS.USER, JSON.stringify(lu));
+          markNameCustomized();
+        }
+      } else {
+        setLocalNameLocked(false);
+      }
+      if (currentUserEntry.nameChangedAt && currentUserEntry.nameChangedAt > getLastNameChangedAt()) {
+        saveLastNameChangedAt(currentUserEntry.nameChangedAt);
+      }
+
       const prog = loadPersonalProgress();
       if (currentUserEntry.clicks > prog.clicks) prog.clicks = currentUserEntry.clicks;
       prog.hofCount = currentUserEntry.hofCount;
@@ -2000,6 +2313,10 @@ async function setHallEngraving(userId, entryId, rawText) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 40);
+
+  if (cleaned && !isTextAppropriate(cleaned)) {
+    return { success: false, inappropriate: true };
+  }
 
   exitStandby();
   try {
@@ -2327,6 +2644,7 @@ async function importProfileBackup(backup) {
 export const Storage = {
   STANDARD_COOLDOWN_MS,
   CELEBRATION_COOLDOWN_MS,
+  NAME_CHANGE_COOLDOWN_MS,
   STAR_TIERS,
   STAR_TIERS_NOBLE,
   STAR_DURATION_MS,
@@ -2359,6 +2677,9 @@ export const Storage = {
   markNameHintSeen,
   hasCustomizedName,
   markNameCustomized,
+  getNameChangeCooldownRemainingMs,
+  isLocalNameLocked,
+  isTextAppropriate,
   getActivityCycle,
   saveActivityCycle,
   resetActivityCycle,
