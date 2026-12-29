@@ -69,8 +69,9 @@ const MYSTERY_MIN_STEP = 200;
 const MYSTERY_MAX_STEP = 500;
 
 const HOUR_MS = 3600 * 1000;
-const STAR_DURATION_MS = 60 * 1000;
-const CYCLE_DURATION_MS = 24 * HOUR_MS;
+const STAR_DURATION_MS = 60 * 1000; // 1 minute catch window for daily stars (Iron, Copper, Silver, Gold)
+const RHODIUM_DURATION_MS = 10 * 60 * 1000; // 10 minutes catch window for cross-day Rhodium star
+const CYCLE_DURATION_MS = 24 * HOUR_MS; // 24h cumulative open-page time for Rhodium star
 
 const CACHE_TTL_MS = 20 * 1000; // 20s short-term cache for lists
 const ERAS_CACHE_TTL_MS = 60 * 1000; // 60s cache for rare global eras
@@ -179,34 +180,66 @@ function parseCloudStars(raw) {
   return base;
 }
 
-function getLocalDateKey(dateObj) {
-  const d = dateObj || new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return y + '-' + m + '-' + day;
-}
+const GAME_TIMEZONE = 'Europe/Berlin'; // MEZ (UTC+1) / MESZ (UTC+2) automatic DST
 
-function getYesterdayDateKey() {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return getLocalDateKey(d);
-}
-
-function getUtcDateKey(dateObj) {
+function getBerlinDateParts(dateObj) {
   const d = dateObj || new Date();
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  return y + '-' + m + '-' + day;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: GAME_TIMEZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(d);
+    const map = {};
+    for (let i = 0; i < parts.length; i++) {
+      map[parts[i].type] = parts[i].value;
+    }
+    const y = Number(map.year);
+    const m = Number(map.month);
+    const day = Number(map.day);
+    if (Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(day)) {
+      return { y, m, day };
+    }
+  } catch (_err) {
+    // Fallback below if Intl timeZone is unavailable
+  }
+  return { y: d.getFullYear(), m: d.getMonth() + 1, day: d.getDate() };
 }
 
 /**
- * Returns the UTC ISO-8601 week key (Monday 00:00 UTC -> Sunday 23:59 UTC), e.g. "2026-W53".
+ * Returns the current calendar date key (YYYY-MM-DD) in Europe/Berlin (MEZ/MESZ, automatic DST).
+ */
+function getLocalDateKey(dateObj) {
+  const { y, m, day } = getBerlinDateParts(dateObj);
+  return y + '-' + String(m).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+}
+
+/**
+ * Returns yesterday's calendar date key (YYYY-MM-DD) in Europe/Berlin (DST-safe).
+ */
+function getYesterdayDateKey(dateObj) {
+  const { y, m, day } = getBerlinDateParts(dateObj);
+  const prev = new Date(Date.UTC(y, m - 1, day - 1));
+  return (
+    prev.getUTCFullYear() +
+    '-' +
+    String(prev.getUTCMonth() + 1).padStart(2, '0') +
+    '-' +
+    String(prev.getUTCDate()).padStart(2, '0')
+  );
+}
+
+function getUtcDateKey(dateObj) {
+  return getLocalDateKey(dateObj);
+}
+
+/**
+ * Returns the ISO-8601 week key (Monday 00:00 MEZ/MESZ -> Sunday 23:59 MEZ/MESZ), e.g. "2026-W53".
  */
 function getIsoWeekKey(dateObj) {
-  const d = dateObj ? new Date(dateObj.getTime()) : new Date();
-  const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const { y, m, day } = getBerlinDateParts(dateObj);
+  const utc = new Date(Date.UTC(y, m - 1, day));
   const dayNum = utc.getUTCDay() || 7; // Mon=1 .. Sun=7
   utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
@@ -416,8 +449,14 @@ function syncPersonalDailyAndStreak(prog, opts) {
 
   if (opts && opts.touchStreak) {
     // Ensure existing pre-update players keep at least their recorded streak days
-    if (!prog.totalActiveDays && (prog.clicks > 0 || prog.streak.best > 0)) {
-      prog.totalActiveDays = Math.max(1, prog.streak.best || prog.streak.current || 1);
+    const minExistingDays = Math.max(
+      prog.totalActiveDays || 0,
+      (prog.streak && prog.streak.best) || 0,
+      (prog.streak && prog.streak.current) || 0,
+      prog.clicks > 0 ? 1 : 0
+    );
+    if (minExistingDays > (prog.totalActiveDays || 0)) {
+      prog.totalActiveDays = minExistingDays;
     }
     const last = prog.streak.lastActiveDate;
     if (last !== today) {
@@ -432,7 +471,7 @@ function syncPersonalDailyAndStreak(prog, opts) {
         prog.streak.best = prog.streak.current;
       }
     } else if (!prog.totalActiveDays) {
-      prog.totalActiveDays = Math.max(1, prog.streak.current || 1);
+      prog.totalActiveDays = Math.max(1, prog.streak.best || prog.streak.current || 1);
     }
   }
 
@@ -629,58 +668,115 @@ function markNameHintSeen() {
   return nowIso;
 }
 
-function createFreshActivityCycle() {
+function createFreshActivityCycle(preserveRhodiumMs) {
   return {
+    cycleDate: getLocalDateKey(),
     elapsedMs: 0,
+    rhodiumElapsedMs: Math.max(0, Math.min(CYCLE_DURATION_MS, Number(preserveRhodiumMs) || 0)),
     spawnedInCycle: { iron: false, copper: false, silver: false, gold: false, rhodium: false },
     caughtInCycle: { iron: false, copper: false, silver: false, gold: false, rhodium: false },
     activeStar: null,
+    queuedStars: [],
     lastHeartbeatAt: Date.now(),
   };
 }
 
 function getActivityCycle() {
+  const todayKey = getLocalDateKey();
   try {
     const raw = localStorage.getItem(KEYS.ACTIVITY_CYCLE);
-    if (!raw) return createFreshActivityCycle();
+    if (!raw) return createFreshActivityCycle(0);
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed.elapsedMs !== 'number') return createFreshActivityCycle();
-    const spawned = {
-      iron: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.iron),
-      copper: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.copper),
-      silver: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.silver),
-      gold: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.gold),
-      rhodium: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.rhodium),
-    };
-    const caught = {
-      iron: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.iron),
-      copper: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.copper),
-      silver: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.silver),
-      gold: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.gold),
-      rhodium: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.rhodium),
-    };
+    if (!parsed || typeof parsed.elapsedMs !== 'number') return createFreshActivityCycle(0);
+
+    // Migrate pre-v1.11 cycle seamlessly: carry existing open-page time into cross-day Rhodium progress!
+    const hasExplicitRhodium = typeof parsed.rhodiumElapsedMs === 'number';
+    const rhodiumElapsedMs = hasExplicitRhodium
+      ? Math.max(0, Math.min(CYCLE_DURATION_MS, parsed.rhodiumElapsedMs))
+      : Math.max(0, Math.min(CYCLE_DURATION_MS, parsed.elapsedMs));
+
+    const storedDate = typeof parsed.cycleDate === 'string' ? parsed.cycleDate : null;
+    const isSameDay = storedDate === todayKey;
+
+    const spawned = isSameDay
+      ? {
+          iron: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.iron),
+          copper: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.copper),
+          silver: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.silver),
+          gold: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.gold),
+          rhodium: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.rhodium),
+        }
+      : {
+          iron: false,
+          copper: false,
+          silver: false,
+          gold: false,
+          rhodium: Boolean(parsed.spawnedInCycle && parsed.spawnedInCycle.rhodium),
+        };
+
+    const caught = isSameDay
+      ? {
+          iron: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.iron),
+          copper: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.copper),
+          silver: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.silver),
+          gold: Boolean(parsed.caughtInCycle && parsed.caughtInCycle.gold),
+          rhodium: false,
+        }
+      : {
+          iron: false,
+          copper: false,
+          silver: false,
+          gold: false,
+          rhodium: false,
+        };
+
     let activeStar = null;
     if (
       parsed.activeStar &&
       VALID_STAR_TYPES.has(parsed.activeStar.type) &&
       typeof parsed.activeStar.expiresAt === 'number'
     ) {
-      activeStar = {
-        type: parsed.activeStar.type,
-        spawnedAt: Number(parsed.activeStar.spawnedAt) || Date.now(),
-        expiresAt: Number(parsed.activeStar.expiresAt),
-        isDevTest: Boolean(parsed.activeStar.isDevTest),
-      };
+      const isRhodiumStar = parsed.activeStar.type === 'rhodium';
+      if (isSameDay || isRhodiumStar) {
+        activeStar = {
+          type: parsed.activeStar.type,
+          spawnedAt: Number(parsed.activeStar.spawnedAt) || Date.now(),
+          expiresAt: Number(parsed.activeStar.expiresAt),
+          durationMs:
+            Number(parsed.activeStar.durationMs) ||
+            (isRhodiumStar ? RHODIUM_DURATION_MS : STAR_DURATION_MS),
+          isDevTest: Boolean(parsed.activeStar.isDevTest),
+        };
+      }
     }
+
+    const queuedStars = Array.isArray(parsed.queuedStars)
+      ? parsed.queuedStars.filter(
+          (t) => VALID_STAR_TYPES.has(t) && (isSameDay || t === 'rhodium')
+        )
+      : [];
+
+    // If Rhodium was marked spawned but no active Rhodium star remains (e.g. closed tab), reset Rhodium cleanly
+    let finalRhodiumMs = rhodiumElapsedMs;
+    if (spawned.rhodium && (!activeStar || activeStar.type !== 'rhodium') && !queuedStars.includes('rhodium')) {
+      spawned.rhodium = false;
+      if (finalRhodiumMs >= CYCLE_DURATION_MS) {
+        finalRhodiumMs = 0;
+      }
+    }
+
     return {
-      elapsedMs: Math.max(0, parsed.elapsedMs),
+      cycleDate: todayKey,
+      elapsedMs: isSameDay ? Math.max(0, parsed.elapsedMs) : 0,
+      rhodiumElapsedMs: finalRhodiumMs,
       spawnedInCycle: spawned,
       caughtInCycle: caught,
       activeStar,
+      queuedStars,
       lastHeartbeatAt: Number(parsed.lastHeartbeatAt) || Date.now(),
     };
   } catch (_err) {
-    return createFreshActivityCycle();
+    return createFreshActivityCycle(0);
   }
 }
 
@@ -688,8 +784,8 @@ function saveActivityCycle(cycle) {
   localStorage.setItem(KEYS.ACTIVITY_CYCLE, JSON.stringify(cycle));
 }
 
-function resetActivityCycle() {
-  const fresh = createFreshActivityCycle();
+function resetActivityCycle(preserveRhodiumMs) {
+  const fresh = createFreshActivityCycle(preserveRhodiumMs);
   saveActivityCycle(fresh);
   return fresh;
 }
@@ -1099,6 +1195,20 @@ async function registerClick(payload) {
         progBefore.streak.lastActiveDate &&
         progBefore.streak.lastActiveDate !== todayLocalKey
     );
+    const localMinDays = Math.max(
+      progBefore.totalActiveDays || 0,
+      (progBefore.streak && progBefore.streak.best) || 0,
+      (progBefore.streak && progBefore.streak.current) || 0,
+      progBefore.clicks > 0 ? 1 : 0
+    );
+    const migratedDays = Math.max(1, localMinDays + (hadPreviousLocalDay ? 1 : 0));
+    const cachedCloudDays =
+      cache.leaderboardRaw &&
+      cache.leaderboardRaw.currentUserStats &&
+      cache.leaderboardRaw.currentUserStats.userId === userId
+        ? cache.leaderboardRaw.currentUserStats.activeDays || 0
+        : 0;
+    const needsCloudDaysHeal = cachedCloudDays > 0 && localMinDays > cachedCloudDays;
 
     if (sameWeekTracked) {
       playerPatch.wk = currentWeekKey;
@@ -1108,29 +1218,23 @@ async function registerClick(payload) {
       }
       if (isNewCloudDay) {
         playerPatch.ld = todayUtcKey;
-        playerPatch.d = progBefore.lastCloudDay
-          ? increment(1)
-          : Math.max(
-              hadPreviousLocalDay ? 2 : 1,
-              (progBefore.totalActiveDays || 0) + (hadPreviousLocalDay ? 1 : 0)
-            );
-        playerPatch.wd = progBefore.lastCloudDay
-          ? increment(1)
-          : hadPreviousLocalDay
-            ? 2
-            : 1;
+        playerPatch.d = progBefore.lastCloudDay ? increment(1) : migratedDays;
+        playerPatch.wd = progBefore.lastCloudDay ? increment(1) : Math.min(7, migratedDays);
+      } else if (needsCloudDaysHeal) {
+        // Heal cloud activeDays if player already had a higher local streak before v1.08 rollout
+        playerPatch.ld = todayUtcKey;
+        playerPatch.d = localMinDays;
+        if (currentWeekKey === LAUNCH_WEEK_KEY) {
+          playerPatch.wd = Math.min(7, localMinDays);
+        }
       }
     } else if (currentWeekKey === LAUNCH_WEEK_KEY && (progBefore.clicks || 0) > 0) {
-      // Seamless launch-week continuity: preserve earlier day-1 clicks/hits/stars/days in 2026-W53
-      const launchDays = Math.max(
-        hadPreviousLocalDay ? 2 : 1,
-        (progBefore.totalActiveDays || 0) + (hadPreviousLocalDay ? 1 : 0)
-      );
+      // Seamless launch-week continuity: preserve earlier clicks/hits/stars/days in 2026-W53
       playerPatch.wk = currentWeekKey;
       playerPatch.wc = (progBefore.clicks || 0) + 1;
       playerPatch.wh = Math.max(0, (progBefore.hofCount || 0) + hofDelta);
-      playerPatch.d = launchDays;
-      playerPatch.wd = launchDays;
+      playerPatch.d = migratedDays;
+      playerPatch.wd = Math.min(7, migratedDays);
       playerPatch.ld = todayUtcKey;
       playerPatch.wst = {
         i: (progBefore.stars && progBefore.stars.iron) || 0,
@@ -1149,11 +1253,8 @@ async function registerClick(payload) {
       playerPatch.d = progBefore.lastCloudDay
         ? isNewCloudDay
           ? increment(1)
-          : Math.max(1, progBefore.totalActiveDays || 1)
-        : Math.max(
-            hadPreviousLocalDay ? 2 : 1,
-            (progBefore.totalActiveDays || 0) + (hadPreviousLocalDay ? 1 : 0)
-          );
+          : Math.max(1, localMinDays)
+        : migratedDays;
       playerPatch.wst = { i: 0, co: 0, s: 0, g: 0, r: 0 };
     }
     await update(ref(db, 'players/' + userId), playerPatch);
@@ -1373,7 +1474,9 @@ async function registerClick(payload) {
             wTarget.name = verifiedUserName;
             wTarget.clicks = (wTarget.clicks || 0) + 1;
             if (isNewCloudDay) {
-              wTarget.activeDays = Math.min(7, (wTarget.activeDays || 0) + 1);
+              wTarget.activeDays = Math.min(7, Math.max((wTarget.activeDays || 0) + 1, prog.totalActiveDays || 1));
+            } else if (needsCloudDaysHeal && currentWeekKey === LAUNCH_WEEK_KEY) {
+              wTarget.activeDays = Math.min(7, Math.max(wTarget.activeDays || 0, localMinDays));
             }
             wTarget.qualified = true;
             if (hofDelta !== 0) {
@@ -2190,7 +2293,9 @@ export const Storage = {
   STAR_TIERS,
   STAR_TIERS_NOBLE,
   STAR_DURATION_MS,
+  RHODIUM_DURATION_MS,
   CYCLE_DURATION_MS,
+  getLocalDateKey,
   BASE_THEMES,
   PRESTIGE_THEMES,
   WORLD_ERAS,

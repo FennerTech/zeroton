@@ -472,18 +472,40 @@
   // 4. Automatic Seasonal Event Calendar
   // ---------------------------------------------------------------------------
 
-  function getDayOfYear(date) {
-    const start = new Date(date.getFullYear(), 0, 0);
-    const diff = date - start;
-    return Math.floor(diff / 86400000);
+  function getBerlinYMD(dateObj) {
+    const d = dateObj || new Date();
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Europe/Berlin',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(d);
+      const map = {};
+      for (let i = 0; i < parts.length; i++) {
+        map[parts[i].type] = parts[i].value;
+      }
+      const year = Number(map.year);
+      const month = Number(map.month);
+      const day = Number(map.day);
+      if (Number.isFinite(year) && Number.isFinite(month) && Number.isFinite(day)) {
+        return { year, month, day };
+      }
+    } catch (_err) {
+      // fallback
+    }
+    return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+  }
+
+  function getDayOfYearYMD(year, month, day) {
+    const cur = Date.UTC(year, month - 1, day);
+    const start = Date.UTC(year, 0, 0);
+    return Math.floor((cur - start) / 86400000);
   }
 
   function getActiveSeasonalEvent(dateObj) {
-    const d = dateObj || new Date();
-    const m = d.getMonth() + 1;
-    const day = d.getDate();
-    const year = d.getFullYear();
-    const doy = getDayOfYear(d);
+    const { year, month: m, day } = getBerlinYMD(dateObj);
+    const doy = getDayOfYearYMD(year, m, day);
 
     let event = null;
     if (m === 1 && day === 1) {

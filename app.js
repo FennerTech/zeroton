@@ -4,7 +4,7 @@
  * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
  */
 
-import { Storage } from './storage.js?v=11';
+import { Storage } from './storage.js?v=14';
 
 const global = window;
 const { I18n, Rules, Extras } = global.ZeroToN;
@@ -78,6 +78,7 @@ const appState = {
     dom.playerNameInput = document.getElementById('player-name-input');
     dom.nameSavedIndicator = document.getElementById('name-saved-indicator');
     dom.nameHintPopover = document.getElementById('name-hint-popover');
+    dom.nameHintEdit = document.getElementById('name-hint-edit');
     dom.nameHintClose = document.getElementById('name-hint-close');
     dom.themePicker = document.getElementById('theme-picker');
     dom.themeSwatches = Array.from(document.querySelectorAll('.theme-swatch'));
@@ -1966,6 +1967,16 @@ const appState = {
     });
   }
 
+  function formatStarCatchRemaining(remMs) {
+    const totalSec = Math.max(0, Math.ceil(remMs / 1000));
+    if (totalSec > 60) {
+      const mins = Math.floor(totalSec / 60);
+      const secs = totalSec % 60;
+      return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+    }
+    return totalSec + 's';
+  }
+
   function renderStarSchedule(now) {
     const cycle = appState.activityCycle;
     if (!cycle) return;
@@ -1973,7 +1984,7 @@ const appState = {
     const activeStar = cycle.activeStar && now < cycle.activeStar.expiresAt ? cycle.activeStar : null;
     const hoursShort = I18n.t('stars.hoursShort');
 
-    // Determine the very next upcoming star in this 24h cycle
+    // Determine the very next upcoming daily star (or Rhodium if all 4 daily stars have spawned today)
     let nextUpcomingId = null;
     for (let i = 0; i < Storage.STAR_TIERS.length; i++) {
       const tier = Storage.STAR_TIERS[i];
@@ -1988,22 +1999,25 @@ const appState = {
       const refs = dom.starSlots[tier.id];
       if (!refs) continue;
 
-      const prevThreshold = i === 0 ? 0 : Storage.STAR_TIERS[i - 1].thresholdMs;
+      const isRhodium = tier.id === 'rhodium';
+      const prevThreshold = isRhodium || i === 0 ? 0 : Storage.STAR_TIERS[i - 1].thresholdMs;
+      const trackElapsedMs = isRhodium ? cycle.rhodiumElapsedMs || 0 : cycle.elapsedMs || 0;
       const isLive = Boolean(activeStar && activeStar.type === tier.id);
       const isSpawned = Boolean(cycle.spawnedInCycle[tier.id]);
       const isCaught = Boolean(cycle.caughtInCycle && cycle.caughtInCycle[tier.id]);
       const isNext = !isLive && tier.id === nextUpcomingId;
 
       refs.nameEl.textContent = I18n.t(getStarShortKey(tier.id));
-      refs.slot.title =
-        I18n.t('stars.' + tier.id) +
-        ' (' +
-        I18n.t('stars.tooltipSuffix') +
-        ' ' +
-        tier.hours +
-        ' ' +
-        hoursShort +
-        ')';
+      refs.slot.title = isRhodium
+        ? I18n.t('stars.rhodiumTooltip')
+        : I18n.t('stars.' + tier.id) +
+          ' (' +
+          I18n.t('stars.tooltipSuffix') +
+          ' ' +
+          tier.hours +
+          ' ' +
+          hoursShort +
+          ')';
 
       refs.slot.classList.toggle('is-live', isLive);
       refs.slot.classList.toggle('is-next', isNext);
@@ -2013,14 +2027,16 @@ const appState = {
 
       if (isLive) {
         const remMs = Math.max(0, activeStar.expiresAt - now);
-        const secs = Math.ceil(remMs / 1000);
-        const pct = Math.min(100, Math.max(0, (remMs / Storage.STAR_DURATION_MS) * 100));
+        const totalWindowMs =
+          activeStar.durationMs ||
+          (isRhodium ? Storage.RHODIUM_DURATION_MS : Storage.STAR_DURATION_MS);
+        const pct = Math.min(100, Math.max(0, (remMs / totalWindowMs) * 100));
         refs.tagEl.className = 'star-slot-tag tag-live';
         refs.tagEl.textContent = I18n.t('stars.liveBadge');
-        refs.timeEl.textContent = secs + 's';
+        refs.timeEl.textContent = formatStarCatchRemaining(remMs);
         refs.barFill.style.width = pct.toFixed(1) + '%';
       } else if (!isSpawned) {
-        const remMs = Math.max(0, tier.thresholdMs - cycle.elapsedMs);
+        const remMs = Math.max(0, tier.thresholdMs - trackElapsedMs);
         refs.timeEl.textContent = formatDurationHMS(remMs);
 
         if (isNext) {
@@ -2029,18 +2045,20 @@ const appState = {
           const segLen = Math.max(1, tier.thresholdMs - prevThreshold);
           const segProgress = Math.min(
             100,
-            Math.max(0, ((cycle.elapsedMs - prevThreshold) / segLen) * 100)
+            Math.max(0, ((trackElapsedMs - prevThreshold) / segLen) * 100)
           );
           refs.barFill.style.width = segProgress.toFixed(1) + '%';
         } else {
           refs.tagEl.className = 'star-slot-tag tag-hours';
-          refs.tagEl.textContent = tier.hours + (I18n.getLanguage() === 'de' ? 'h' : 'h');
-          const totalPct = Math.min(100, Math.max(0, (cycle.elapsedMs / tier.thresholdMs) * 100));
+          refs.tagEl.textContent = isRhodium
+            ? I18n.t('stars.rhodiumTotalTag')
+            : tier.hours + 'h';
+          const totalPct = Math.min(100, Math.max(0, (trackElapsedMs / tier.thresholdMs) * 100));
           refs.barFill.style.width = totalPct.toFixed(1) + '%';
         }
       } else {
         refs.tagEl.className = 'star-slot-tag tag-hours';
-        refs.tagEl.textContent = tier.hours + 'h';
+        refs.tagEl.textContent = isRhodium ? I18n.t('stars.rhodiumTotalTag') : tier.hours + 'h';
         refs.timeEl.textContent = isCaught
           ? '✓ ' + I18n.t('stars.caughtShort')
           : I18n.t('stars.missedShort');
@@ -2053,9 +2071,8 @@ const appState = {
     const cycle = appState.activityCycle;
     if (!cycle) return;
 
-    // Display clock clamped visually at 24:00:00 while Rhodium's 60s window is active
-    const displayMs = Math.min(cycle.elapsedMs, Storage.CYCLE_DURATION_MS);
-    dom.activityClock.textContent = formatElapsedHMS(displayMs);
+    // Top activity pill shows today's open-page duration (resets at 00:00 MEZ/MESZ)
+    dom.activityClock.textContent = formatElapsedHMS(cycle.elapsedMs || 0);
     renderStarSchedule(now);
 
     const star = cycle.activeStar;
@@ -2065,19 +2082,54 @@ const appState = {
       return;
     }
 
+    const totalWindowMs =
+      star.durationMs ||
+      (star.type === 'rhodium' ? Storage.RHODIUM_DURATION_MS : Storage.STAR_DURATION_MS);
     const remainingMs = Math.max(0, star.expiresAt - now);
-    const ratioRemaining = Math.min(1, remainingMs / Storage.STAR_DURATION_MS);
-    const secsLeft = Math.ceil(remainingMs / 1000);
+    const ratioRemaining = Math.min(1, remainingMs / totalWindowMs);
     const starLabel = I18n.t('stars.' + star.type);
 
     dom.chronosStarBtn.className = 'chronos-star-btn star-' + star.type;
     dom.chronosStarName.textContent = starLabel;
-    dom.chronosStarCountdown.textContent = secsLeft + 's';
+    dom.chronosStarCountdown.textContent = formatStarCatchRemaining(remainingMs);
     dom.starRingProgress.style.strokeDashoffset = String(
       STAR_RING_CIRCUMFERENCE * (1 - ratioRemaining)
     );
     dom.chronosStarDock.classList.remove('hidden');
     updateDocumentTitle(now);
+  }
+
+  function spawnOrQueueStar(cycle, starType, now, overshootMs) {
+    const durationMs =
+      starType === 'rhodium' ? Storage.RHODIUM_DURATION_MS : Storage.STAR_DURATION_MS;
+    if (cycle.activeStar && now < cycle.activeStar.expiresAt) {
+      cycle.queuedStars = Array.isArray(cycle.queuedStars) ? cycle.queuedStars : [];
+      if (!cycle.queuedStars.includes(starType) && cycle.activeStar.type !== starType) {
+        cycle.queuedStars.push(starType);
+      }
+      return;
+    }
+    const spawnedAt = now - Math.min(Math.max(0, overshootMs || 0), durationMs - 1000);
+    const expiresAt = spawnedAt + durationMs;
+    if (now < expiresAt) {
+      cycle.activeStar = {
+        type: starType,
+        spawnedAt,
+        expiresAt,
+        durationMs,
+        isDevTest: false,
+      };
+      Extras.playStarSpawnChime(appState.soundEnabled);
+    }
+  }
+
+  function activateNextQueuedStar(cycle, now) {
+    if (cycle.activeStar && now < cycle.activeStar.expiresAt) return false;
+    if (!Array.isArray(cycle.queuedStars) || cycle.queuedStars.length === 0) return false;
+    const nextType = cycle.queuedStars.shift();
+    if (!nextType) return false;
+    spawnOrQueueStar(cycle, nextType, now, 0);
+    return true;
   }
 
   function tickActivityEngine() {
@@ -2088,8 +2140,42 @@ const appState = {
     const delta = Math.max(0, now - appState.runtimeLastTickAt);
     appState.runtimeLastTickAt = now;
 
-    // Variant B: elapsed time counts whenever the page is open (foreground or background)
-    cycle.elapsedMs += delta;
+    // 0. Check MEZ/MESZ midnight rollover for the daily track (Iron, Copper, Silver, Gold)
+    //    If a daily star's 60s window is mid-flight across 00:00, let it finish before resetting!
+    const todayKey = Storage.getLocalDateKey();
+    let shouldPersist = now - appState.lastCyclePersistAt >= 5000;
+
+    if (cycle.cycleDate !== todayKey) {
+      const dailyStarCurrentlyLive = Boolean(
+        cycle.activeStar && cycle.activeStar.type !== 'rhodium' && now < cycle.activeStar.expiresAt
+      );
+      if (!dailyStarCurrentlyLive) {
+        cycle.cycleDate = todayKey;
+        cycle.elapsedMs = 0;
+        cycle.spawnedInCycle.iron = false;
+        cycle.spawnedInCycle.copper = false;
+        cycle.spawnedInCycle.silver = false;
+        cycle.spawnedInCycle.gold = false;
+        cycle.caughtInCycle.iron = false;
+        cycle.caughtInCycle.copper = false;
+        cycle.caughtInCycle.silver = false;
+        cycle.caughtInCycle.gold = false;
+        if (Array.isArray(cycle.queuedStars)) {
+          cycle.queuedStars = cycle.queuedStars.filter((t) => t === 'rhodium');
+        }
+        shouldPersist = true;
+      }
+    }
+
+    // Both tracks count whenever the page stays open (foreground or background)
+    cycle.elapsedMs = (cycle.elapsedMs || 0) + delta;
+    // Pause Rhodium's 24h accumulator while Rhodium is already live/queued awaiting click
+    if (!cycle.spawnedInCycle.rhodium) {
+      cycle.rhodiumElapsedMs = Math.min(
+        Storage.CYCLE_DURATION_MS,
+        (cycle.rhodiumElapsedMs || 0) + delta
+      );
+    }
     cycle.lastHeartbeatAt = now;
 
     // Accumulate cumulative active online time for player stats profile
@@ -2103,20 +2189,33 @@ const appState = {
       }
     }
 
-    let shouldPersist = now - appState.lastCyclePersistAt >= 5000;
-
-    // 1. Check if active star expired after its 60-second window
+    // 1. Check if active star expired (60s for daily stars, 10 min for Rhodium)
     if (cycle.activeStar && now >= cycle.activeStar.expiresAt) {
+      const expiredType = cycle.activeStar.type;
       cycle.activeStar = null;
       shouldPersist = true;
-      showInfoToast('stars.missedTitle', 'stars.missedBody');
+
+      if (expiredType === 'rhodium') {
+        // Rhodium missed after 10 min -> restart cross-day 24h Rhodium counter from 00:00:00
+        cycle.rhodiumElapsedMs = 0;
+        cycle.spawnedInCycle.rhodium = false;
+        cycle.caughtInCycle.rhodium = false;
+        showInfoToast('stars.missedTitle', 'stars.missedRhodiumBody');
+      } else {
+        showInfoToast('stars.missedTitle', 'stars.missedBody');
+      }
+
+      activateNextQueuedStar(cycle, now);
     }
 
-    // 2. Check each star threshold in chronological order (1h, 3h, 6h, 12h, 24h)
+    // 2. Check each star threshold:
+    //    - Iron (1h), Copper (3h), Silver (6h), Gold (12h) against today's MEZ/MESZ elapsedMs
+    //    - Rhodium (24h) against cross-day cumulative rhodiumElapsedMs
     for (let i = 0; i < Storage.STAR_TIERS.length; i++) {
       const tier = Storage.STAR_TIERS[i];
       if (!cycle.spawnedInCycle[tier.id]) {
-        const remainingToSpawnMs = tier.thresholdMs - cycle.elapsedMs;
+        const trackElapsed = tier.id === 'rhodium' ? cycle.rhodiumElapsedMs : cycle.elapsedMs;
+        const remainingToSpawnMs = tier.thresholdMs - trackElapsed;
 
         // Play short acoustic countdown beep once per second for the final 3 seconds (3, 2, 1)
         if (remainingToSpawnMs > 0 && remainingToSpawnMs <= 3000) {
@@ -2130,36 +2229,14 @@ const appState = {
           }
         }
 
-        if (cycle.elapsedMs >= tier.thresholdMs) {
+        if (trackElapsed >= tier.thresholdMs) {
           cycle.spawnedInCycle[tier.id] = true;
           appState.lastCountdownBeepKey = null;
-          const overshootMs = cycle.elapsedMs - tier.thresholdMs;
-          const spawnedAt = now - overshootMs;
-          const expiresAt = spawnedAt + Storage.STAR_DURATION_MS;
-          if (now < expiresAt) {
-            cycle.activeStar = {
-              type: tier.id,
-              spawnedAt,
-              expiresAt,
-              isDevTest: false,
-            };
-            Extras.playStarSpawnChime(appState.soundEnabled);
-          }
+          const overshootMs = trackElapsed - tier.thresholdMs;
+          spawnOrQueueStar(cycle, tier.id, now, overshootMs);
           shouldPersist = true;
         }
       }
-    }
-
-    // 3. Reset the 24h cycle ONLY AFTER Rhodium has been caught OR its 60s window expired
-    if (
-      cycle.spawnedInCycle.rhodium &&
-      !cycle.activeStar &&
-      cycle.elapsedMs >= Storage.CYCLE_DURATION_MS
-    ) {
-      appState.activityCycle = Storage.resetActivityCycle();
-      appState.lastCyclePersistAt = now;
-      renderChronosStarUI(now);
-      return;
     }
 
     if (shouldPersist) {
@@ -2197,21 +2274,19 @@ const appState = {
       }
 
       cycle.activeStar = null;
-      if (!caughtStar.isDevTest) {
+
+      if (caughtStar.type === 'rhodium') {
+        // Rhodium caught! Restart the independent cross-day 24h Rhodium counter from 00:00:00
+        cycle.rhodiumElapsedMs = 0;
+        cycle.spawnedInCycle.rhodium = false;
+        cycle.caughtInCycle.rhodium = false;
+      } else if (!caughtStar.isDevTest) {
         cycle.caughtInCycle = cycle.caughtInCycle || {};
         cycle.caughtInCycle[caughtStar.type] = true;
       }
 
-      // If this was the real 24h Rhodium star, reset the 24h cycle cleanly now that it's caught
-      if (
-        !caughtStar.isDevTest &&
-        cycle.spawnedInCycle.rhodium &&
-        cycle.elapsedMs >= Storage.CYCLE_DURATION_MS
-      ) {
-        appState.activityCycle = Storage.resetActivityCycle();
-      } else {
-        Storage.saveActivityCycle(cycle);
-      }
+      activateNextQueuedStar(cycle, Date.now());
+      Storage.saveActivityCycle(cycle);
       appState.lastCyclePersistAt = Date.now();
 
       renderChronosStarUI(Date.now());
@@ -2822,7 +2897,14 @@ const appState = {
       dom.infoToastClose.addEventListener('click', hideInfoToast);
     }
 
-    // One-time player name hint dismissal
+    // One-time player name hint: direct CTA focuses & selects the name input; "Später" dismisses
+    if (dom.nameHintEdit) {
+      dom.nameHintEdit.addEventListener('click', () => {
+        dismissNameHint();
+        dom.playerNameInput.focus();
+        dom.playerNameInput.select();
+      });
+    }
     dom.nameHintClose.addEventListener('click', dismissNameHint);
     dom.playerNameInput.addEventListener('focus', dismissNameHint);
 

@@ -71,7 +71,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
@@ -117,10 +117,13 @@
           <div id="name-hint-popover" class="name-hint-popover hidden" role="dialog" aria-labelledby="name-hint-title">
             <span class="name-hint-arrow" aria-hidden="true"></span>
             <div class="name-hint-header">
-              <strong id="name-hint-title" class="name-hint-title" data-i18n="header.nameHintTitle">Dein Spielername</strong>
-              <button type="button" id="name-hint-close" class="name-hint-dismiss" data-i18n="header.nameHintDismiss">Alles klar</button>
+              <strong id="name-hint-title" class="name-hint-title" data-i18n="header.nameHintTitle">✨ Wähle deinen Spielernamen!</strong>
             </div>
             <p class="name-hint-text" data-i18n="header.nameHintText"></p>
+            <div class="name-hint-actions">
+              <button type="button" id="name-hint-edit" class="name-hint-primary" data-i18n="header.nameHintCta">✎ Namen eingeben</button>
+              <button type="button" id="name-hint-close" class="name-hint-dismiss" data-i18n="header.nameHintDismiss">Später</button>
+            </div>
           </div>
         </div>
 
@@ -276,8 +279,7 @@
           <div class="star-schedule" aria-label="Time Stars 24h Schedule">
             <div class="star-schedule-head">
               <div class="star-schedule-title-group">
-                <span class="star-schedule-title" data-i18n="stars.scheduleLabel">ZEIT-STERNE · 24H-ZYKLUS</span>
-                <span class="star-schedule-note" data-i18n="stars.scheduleOpenTabHint"></span>
+                <span class="star-schedule-title" data-i18n="stars.scheduleLabel">ZEIT-STERNE · TAGES-ZYKLUS &amp; 24H-RHODIUM</span>
               </div>
               <div class="schedule-toggles">
                 <button
@@ -570,7 +572,7 @@
             aria-controls="changelog-modal"
             title="Letzte Verbesserung &amp; Versionshinweis anzeigen"
           >
-            v1.09
+            v1.11
           </button>
         </div>
       </div>
@@ -679,7 +681,7 @@
       <div class="rule-modal-head">
         <div class="rule-modal-meta">
           <span class="rule-modal-kicker" data-i18n="changelog.kicker">VERSIONSHINWEIS</span>
-          <span id="changelog-version-badge" class="changelog-version-badge">v1.09</span>
+          <span id="changelog-version-badge" class="changelog-version-badge">v1.11</span>
         </div>
         <button type="button" id="changelog-modal-close" class="celebration-close" aria-label="Schließen">×</button>
       </div>
@@ -720,9 +722,9 @@
     </div>
   </aside>
 
-  <script src="i18n.js?v=11" defer></script>
+  <script src="i18n.js?v=15" defer></script>
   <script src="rules.js?v=3" defer></script>
-  <script src="extras.js?v=3" defer></script>
-  <script type="module" src="app.js?v=11"></script>
+  <script src="extras.js?v=13" defer></script>
+  <script type="module" src="app.js?v=14"></script>
 </body>
 </html>

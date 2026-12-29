@@ -19,9 +19,10 @@
         nameSaved: 'Gespeichert',
         nameTakenTitle: 'Name bereits vergeben',
         nameTakenBody: 'Der Name „{name}“ wird schon verwendet. Falls es dein eigenes Konto von einem anderen Gerät ist, nutze deinen Transfer-Code unter „Fortschritt“.',
-        nameHintTitle: 'Dein Spielername',
-        nameHintText: 'Hier kannst du deinen automatisch vergebenen Namen jederzeit ändern – ganz ohne Login. Er erscheint in der Rangliste und Ruhmeshalle.',
-        nameHintDismiss: 'Alles klar',
+        nameHintTitle: '✨ Wähle deinen Spielernamen!',
+        nameHintText: 'Gib dir einen eigenen Namen statt „Zero-XXXX“ – ganz ohne Login oder Passwort! So erkennt man dich sofort in der Rangliste und Ruhmeshalle (freiwillig, jederzeit änderbar).',
+        nameHintCta: '✎ Namen eingeben',
+        nameHintDismiss: 'Später',
         langSwitchAria: 'Sprache umschalten',
         helpBtn: 'Hilfe',
         helpBtnTitle: 'Spielanleitung, Symbole & Meldungen erklären',
@@ -88,8 +89,10 @@
         shortSilver: 'Silber',
         shortGold: 'Gold',
         shortRhodium: 'Rhodium',
-        scheduleLabel: 'ZEIT-STERNE · 24H-ZYKLUS',
-        scheduleOpenTabHint: 'Läuft leise mit, solange diese Seite geöffnet bleibt – auch im Hintergrund-Tab.',
+        scheduleLabel: 'ZEIT-STERNE · TAGES-ZYKLUS & 24H-RHODIUM',
+        scheduleOpenTabHint: 'Tages-Zyklus startet jeden Tag (00:00 MEZ/MESZ) neu · Rhodium sammelt tagesübergreifend 24 Std. (auch im Hintergrund-Tab).',
+        rhodiumTotalTag: '24h gesamt',
+        rhodiumTooltip: 'Rhodium-Stern (nach 24 Std. Nutzungszeit insgesamt, tagesübergreifend · 10 Min. klickbar)',
         soundOnLabel: 'Ton & 3-2-1 an',
         soundOffLabel: 'Ton aus',
         soundToggleTitle: 'Klick-Töne, Seltenheits-Akkorde und 3-2-1-Stern-Signal umschalten',
@@ -105,6 +108,7 @@
         caughtBody: 'wurde deiner Rangliste gutgeschrieben.',
         missedTitle: 'Zeit-Stern verblasst',
         missedBody: 'Das 1-Minuten-Fenster ist abgelaufen.',
+        missedRhodiumBody: 'Das 10-Minuten-Fenster für den Rhodium-Stern ist abgelaufen.',
         tooltipSuffix: 'nach',
         hoursShort: 'Std.',
       },
@@ -176,7 +180,7 @@
         modeAria: 'Ranglisten-Zeitraum wählen',
         modeAll: 'Gesamt',
         modeWeekly: 'Diese Woche',
-        weekBadge: 'KW {week} · Reset Mo 00:00 UTC',
+        weekBadge: 'KW {week} · Reset Mo 00:00 MEZ/MESZ',
         rankingRule: 'Strenge Rangfolge: 1. Sonderzahlen · 2. Aktive Tage · 3. Rhodium → Gold → Silber → Kupfer → Eisen-Sterne · 4. Klicks · Qualifikation einmalig ab 42 Klicks · Top 50 (+ eigene Platzierung).',
         qualTitle: '🎯 RANGLISTEN-QUALIFIKATION (42 KLICKS)',
         qualDesc: 'Noch {remaining} Klick(s), bis du dauerhaft in der globalen Rangliste (Gesamt & Diese Woche) aufgenommen wirst!',
@@ -211,7 +215,7 @@
       },
       progressView: {
         questsTitle: 'TAGES-AUFGABEN',
-        questsSubtitle: 'Entspannte tägliche Mini-Ziele (Reset um Mitternacht).',
+        questsSubtitle: 'Entspannte tägliche Mini-Ziele (Reset um 00:00 Uhr MEZ/MESZ).',
         questsCompletedTotal: 'Erledigte Aufgaben gesamt:',
         questClicksTitle: 'Klick-Sprint',
         questClicksDesc: 'Mache heute 25 Klicks am Zähler.',
@@ -340,7 +344,7 @@
             items: [
               {
                 badge: '⏱ Aktiv 00:00:00',
-                desc: 'Zeigt deine laufende Seitenaktivität im aktuellen 24-Stunden-Zyklus für die Zeit-Sterne an. Der Timer läuft automatisch mit, solange die Seite geöffnet ist – auch im Hintergrund-Tab.',
+                desc: 'Zeigt deine heutige Seitenaktivität im Tages-Zyklus (Reset um 00:00 Uhr MEZ/MESZ). Der Timer läuft automatisch mit, solange die Seite geöffnet ist – auch im Hintergrund-Tab.',
               },
               {
                 badge: '🔥 X Tage',
@@ -401,12 +405,12 @@
             title: '4. Zeit-Sterne, Effekte & Ton',
             items: [
               {
-                badge: '★ 5 Zeit-Sterne (24h)',
-                desc: 'Solange die Seite geöffnet bleibt, erscheinen im 24h-Zyklus 5 Metall-Sterne: Eisen (1 Std.), Kupfer (3 Std.), Silber (6 Std.), Gold (12 Std.) und Rhodium (24 Std.). Die Leiste unter dem Button zeigt dir den genauen Countdown zum nächsten Stern.',
+                badge: '★ Tages-Sterne (1h–12h)',
+                desc: 'Eisen (1 Std.), Kupfer (3 Std.), Silber (6 Std.) und Gold (12 Std.) gehören zum Tages-Zyklus: Dieser startet jeden Tag (00:00 Uhr MEZ/MESZ) neu, sobald du die Seite öffnest (oder über Mitternacht aktiv bleibst). Jeder Tages-Stern bleibt genau 1 Minute lang klickbar!',
               },
               {
-                badge: 'JETZT FANGEN! (60s)',
-                desc: 'Erscheint ein Stern, bleibt er genau 1 Minute lang klickbar! Klickst du ihn rechtzeitig an, zählt er für deine Rangliste – danach verschwindet er. Nach 24 Std. (+ 1 Min. für Rhodium) beginnt der Zyklus von vorn.',
+                badge: '★ Rhodium (24h gesamt)',
+                desc: 'Sonderregelung für den seltensten Stern: Rhodium zählt deine offene Seitenzeit (aktiv oder im Hintergrund) tagesübergreifend! Sobald 24 Stunden erreicht sind, erscheint der Rhodium-Stern für faire 10 Minuten (oder bis du ihn anklickst) – danach startet der 24h-Zähler für den nächsten Rhodium-Stern neu.',
               },
               {
                 badge: '✨ Effekte an / aus',
@@ -427,7 +431,7 @@
               },
               {
                 badge: 'Rangliste (Gesamt | Woche)',
-                desc: 'Umschaltbar zwischen der Ewigen Rangliste („Gesamt“) und „Diese Woche“ (fairer Neustart für alle jeden Montag um 00:00 UTC). Wer zum ersten Mal spielt, qualifiziert sich einmalig ab 42 Klicks dauerhaft für die Rangliste. In beiden Ansichten gilt dieselbe Rangfolge: 1. Sonderzahlen → 2. Aktive Tage → 3. Zeit-Sterne (Rhodium → Gold → Silber → Kupfer → Eisen) → 4. Klicks. Zeigt Top 50 + eigene Position, nächsten Rivalen (⚔️) und Wochen-Champion (👑 Woche).',
+                desc: 'Umschaltbar zwischen der Ewigen Rangliste („Gesamt“) und „Diese Woche“ (fairer Neustart für alle jeden Montag um 00:00 Uhr MEZ/MESZ). Wer zum ersten Mal spielt, qualifiziert sich einmalig ab 42 Klicks dauerhaft für die Rangliste. In beiden Ansichten gilt dieselbe Rangfolge: 1. Sonderzahlen → 2. Aktive Tage → 3. Zeit-Sterne (Rhodium → Gold → Silber → Kupfer → Eisen) → 4. Klicks. Zeigt Top 50 + eigene Position, nächsten Rivalen (⚔️) und Wochen-Champion (👑 Woche).',
               },
               {
                 badge: 'Regelwerk (31)',
@@ -435,7 +439,7 @@
               },
               {
                 badge: 'Fortschritt',
-                desc: 'Deine 3 entspannten Tages-Aufgaben (Reset um Mitternacht), deine tägliche Glückszahl (Endziffer 00–99), dein Statistik-Profil, die Gemeinschafts-Welt-Ären sowie dein Profil-Backup (ZTN1-Transfer-Code / JSON) für den Gerätewechsel zwischen PC und Smartphone.',
+                desc: 'Deine 3 entspannten Tages-Aufgaben (Reset um 00:00 Uhr MEZ/MESZ), deine tägliche Glückszahl (Endziffer 00–99), dein Statistik-Profil, die Gemeinschafts-Welt-Ären sowie dein Profil-Backup (ZTN1-Transfer-Code / JSON) für den Gerätewechsel zwischen PC und Smartphone.',
               },
             ],
           },
@@ -447,25 +451,30 @@
                 desc: 'Alle Hinweise (z. B. vergebener Name, gesperrtes Prestige-Theme, Staffelstab-Regel, Glückstreffer oder Verbindungs-Infos) erscheinen übersichtlich am unteren Bildschirmrand, verdecken nichts Wichtiges und lassen sich jederzeit per × oder Esc sofort schließen.',
               },
               {
+                badge: '⏰ Tages- & Wochenwechsel (MEZ/MESZ)',
+                desc: 'Alle Tages- und Wochenwechsel im Spiel (Tages-Serie, Aktive Tage, Tages-Aufgaben, Glückszahl, Saison-Events und Wochen-Rangliste) richten sich weltweit einheitlich nach der Mitteleuropäischen Zeit (MEZ/MESZ, Europe/Berlin) inkl. automatischer Umstellung zwischen Winter- und Sommerzeit.',
+              },
+              {
                 badge: 'Fußzeile, Version & Datenschutz',
-                desc: 'Ganz unten in der Fußzeile findest du das Impressum, die jederzeit änderbaren Datenschutzeinstellungen, den kleinen Versions-Button (z. B. v1.09) für die neuesten Änderungen sowie (bei deiner Zustimmung) den optionalen Fennertech-Besucherzähler.',
+                desc: 'Ganz unten in der Fußzeile findest du das Impressum, die jederzeit änderbaren Datenschutzeinstellungen, den kleinen Versions-Button (z. B. v1.11) für die neuesten Änderungen sowie (bei deiner Zustimmung) den optionalen Fennertech-Besucherzähler.',
               },
             ],
           },
         ],
       },
       changelog: {
-        version: 'v1.09',
+        version: 'v1.11',
         versionBtnTitle: 'Letzte Verbesserung & Versionshinweis anzeigen',
         kicker: 'VERSIONSHINWEIS',
         title: 'Was ist neu in ZeroToN?',
         updatedLabel: 'Aktualisiert am',
         date: '29.12.2026',
-        headline: 'Ruhigere Zähler-Anzeige & genaueres Live-Tempo',
+        headline: 'Tages-Zyklus für Zeit-Sterne & 24h-Rhodium-Sonderregel',
         changes: [
-          'Kein kurzes „Zucken“ mehr beim Klicken auf +1: Die Gesamtzahl springt jetzt sauber und direkt auf den bestätigten neuen Stand (ohne flackernde Zwischenwerte).',
-          'Genauere Berechnung des Live-Klick-Tempos (⚡ Klicks/Min & Overdrive) ohne künstliche Sprünge.',
-          'Alle Neuerungen aus v1.08 weiterhin aktiv: Aktive Tage gesamt (📅), Spalte „Tage“ in der Rangliste und einmalige 42-Klicks-Qualifikation.',
+          'Eisen (1h), Kupfer (3h), Silber (6h) und Gold (12h) starten ab sofort jeden Tag (00:00 Uhr MEZ/MESZ) frisch neu – perfekt für tägliche Ziele.',
+          'Neue Rhodium-Sonderregel: Der 24h-Rhodium-Stern sammelt deine Nutzungszeit tagesübergreifend (aktiv oder im Hintergrund) und bleibt beim Erscheinen faire 10 Minuten lang klickbar!',
+          'Bereits gesammelte Aktivitätszeit wird automatisch in den Rhodium-Fortschritt übernommen.',
+          'Zweisprachige Spielanleitung (? Hilfe) entsprechend aktualisiert.',
         ],
         close: 'Schließen',
       },
@@ -724,9 +733,10 @@
         nameSaved: 'Saved',
         nameTakenTitle: 'Name Already Taken',
         nameTakenBody: 'The name "{name}" is already in use. If that’s your own account from another device, use your Transfer Code under "Progress".',
-        nameHintTitle: 'Your Player Name',
-        nameHintText: 'You can change your auto-generated player name here anytime — no login needed. It appears in the Leaderboard and Hall of Fame.',
-        nameHintDismiss: 'Got it',
+        nameHintTitle: '✨ Pick Your Player Name!',
+        nameHintText: 'Stand out in the Hall of Fame & Leaderboard with your own nickname instead of "Zero-XXXX" — no login or password needed (optional, editable anytime).',
+        nameHintCta: '✎ Enter Name',
+        nameHintDismiss: 'Later',
         langSwitchAria: 'Switch language',
         helpBtn: 'Help',
         helpBtnTitle: 'Game guide, symbols & notifications explained',
@@ -793,8 +803,10 @@
         shortSilver: 'Silver',
         shortGold: 'Gold',
         shortRhodium: 'Rhodium',
-        scheduleLabel: 'TIME STARS · 24H CYCLE',
-        scheduleOpenTabHint: 'Ticks along quietly while this page stays open — even in a background tab.',
+        scheduleLabel: 'TIME STARS · DAILY CYCLE & 24H RHODIUM',
+        scheduleOpenTabHint: 'Daily cycle resets each day (00:00 CET/CEST) · Rhodium accumulates 24h across days (even in a background tab).',
+        rhodiumTotalTag: '24h total',
+        rhodiumTooltip: 'Rhodium Star (after 24h cumulative open-page time across days · 10 min catch window)',
         soundOnLabel: 'Audio & 3-2-1 on',
         soundOffLabel: 'Audio muted',
         soundToggleTitle: 'Toggle click audio, rarity chords, and 3-2-1 Time Star alert',
@@ -810,6 +822,7 @@
         caughtBody: 'has been added to your Leaderboard profile.',
         missedTitle: 'Time Star faded',
         missedBody: 'The 1-minute catch window expired.',
+        missedRhodiumBody: 'The 10-minute catch window for the Rhodium Star expired.',
         tooltipSuffix: 'after',
         hoursShort: 'h',
       },
@@ -881,7 +894,7 @@
         modeAria: 'Choose leaderboard timeframe',
         modeAll: 'All-Time',
         modeWeekly: 'This Week',
-        weekBadge: 'Week {week} · Resets Mon 00:00 UTC',
+        weekBadge: 'Week {week} · Resets Mon 00:00 CET/CEST',
         rankingRule: 'Strict ranking: 1. Special Numbers · 2. Active Days · 3. Rhodium → Gold → Silver → Copper → Iron Stars · 4. Clicks · One-time qualification at 42 clicks · Top 50 (+ your rank).',
         qualTitle: '🎯 LEADERBOARD QUALIFICATION (42 CLICKS)',
         qualDesc: '{remaining} more click(s) to permanently unlock your spot on the global Leaderboard (All-Time & This Week)!',
@@ -916,7 +929,7 @@
       },
       progressView: {
         questsTitle: 'DAILY MINI-QUESTS',
-        questsSubtitle: 'Relaxed daily targets (resets at midnight).',
+        questsSubtitle: 'Relaxed daily targets (resets at 00:00 CET/CEST).',
         questsCompletedTotal: 'Total quests completed:',
         questClicksTitle: 'Click Sprint',
         questClicksDesc: 'Make 25 clicks on the counter today.',
@@ -1045,7 +1058,7 @@
             items: [
               {
                 badge: '⏱ Active 00:00:00',
-                desc: 'Shows your open-page activity time in the current 24-hour Time Stars cycle. It keeps ticking as long as the page stays open — even in a background tab.',
+                desc: 'Shows today’s open-page activity time in the daily Time Stars cycle (resets at 00:00 CET/CEST). It keeps ticking as long as the page stays open — even in a background tab.',
               },
               {
                 badge: '🔥 X days',
@@ -1106,12 +1119,12 @@
             title: '4. Time Stars, FX & Audio',
             items: [
               {
-                badge: '★ 5 Time Stars (24h)',
-                desc: 'While the page stays open, 5 metallic stars appear across a 24-hour cycle: Iron (1h), Copper (3h), Silver (6h), Gold (12h), and Rhodium (24h). The schedule bar below the click button shows the exact countdown to each star.',
+                badge: '★ Daily Stars (1h–12h)',
+                desc: 'Iron (1h), Copper (3h), Silver (6h), and Gold (12h) follow a daily cycle that starts fresh each calendar day (00:00 CET/CEST) when you visit or stay open past midnight. Each daily star stays clickable for exactly 1 minute!',
               },
               {
-                badge: 'CATCH NOW! (60s)',
-                desc: 'Once a star spawns, it stays clickable for exactly 1 minute! Click it in time to add it to your Leaderboard profile — otherwise it fades away. After 24h (+ 1 min for Rhodium), the cycle restarts.',
+                badge: '★ Rhodium (24h total)',
+                desc: 'Special rule for the rarest star: Rhodium accumulates your open-page time (foreground or background) across multiple days! Once you reach 24 hours total, the Rhodium Star stays clickable for a generous 10 minutes (or until clicked), then resets to 00:00:00 for the next Rhodium Star.',
               },
               {
                 badge: '✨ FX on / off',
@@ -1132,7 +1145,7 @@
               },
               {
                 badge: 'Leaderboard (All-Time | Week)',
-                desc: 'Switch anytime between the eternal "All-Time" board and "This Week" (a fresh start for everyone every Monday at 00:00 UTC). First-time players permanently qualify for the Leaderboard once they reach 42 total clicks. Both views use the exact same strict order: 1) Special Numbers → 2) Active Days → 3) Time Stars (Rhodium → Gold → Silver → Copper → Iron) → 4) Clicks. Includes Top 50 + your own rank, Next Rival tracker (⚔️), and Weekly Champion (👑 Week).',
+                desc: 'Switch anytime between the eternal "All-Time" board and "This Week" (a fresh start for everyone every Monday at 00:00 CET/CEST). First-time players permanently qualify for the Leaderboard once they reach 42 total clicks. Both views use the exact same strict order: 1) Special Numbers → 2) Active Days → 3) Time Stars (Rhodium → Gold → Silver → Copper → Iron) → 4) Clicks. Includes Top 50 + your own rank, Next Rival tracker (⚔️), and Weekly Champion (👑 Week).',
               },
               {
                 badge: 'Rules (31)',
@@ -1140,7 +1153,7 @@
               },
               {
                 badge: 'Progress',
-                desc: 'Your 3 daily mini-quests (reset at midnight), personal Lucky Number of the Day (ending 00–99), Statistics Profile, Community World Eras, and Profile Backup (ZTN1 Transfer Code / JSON) to move your profile between PC and smartphone.',
+                desc: 'Your 3 daily mini-quests (reset at 00:00 CET/CEST), personal Lucky Number of the Day (ending 00–99), Statistics Profile, Community World Eras, and Profile Backup (ZTN1 Transfer Code / JSON) to move your profile between PC and smartphone.',
               },
             ],
           },
@@ -1152,25 +1165,30 @@
                 desc: 'All notices (such as name already taken, locked Prestige Theme, Baton Rule, Lucky Hit, or connection updates) appear neatly at the bottom of the screen so they never block the header or counter, and can be dismissed immediately with × or Esc.',
               },
               {
+                badge: '⏰ Daily & Weekly Reset (CET/CEST)',
+                desc: 'All daily and weekly rollovers (Daily Streak, Active Days, Daily Quests, Lucky Number, Seasonal Events, and Weekly Leaderboard) follow Central European Time (CET/CEST, Europe/Berlin) including automatic winter/summer DST switches.',
+              },
+              {
                 badge: 'Footer, Version & Privacy',
-                desc: 'At the very bottom footer you can open the Legal Notice & Privacy page, adjust your Privacy Settings anytime, click the subtle version button (e.g. v1.09) to read the latest update notes, and view the optional Fennertech visitor counter if enabled.',
+                desc: 'At the very bottom footer you can open the Legal Notice & Privacy page, adjust your Privacy Settings anytime, click the subtle version button (e.g. v1.11) to read the latest update notes, and view the optional Fennertech visitor counter if enabled.',
               },
             ],
           },
         ],
       },
       changelog: {
-        version: 'v1.09',
+        version: 'v1.11',
         versionBtnTitle: 'View latest update & release notes',
         kicker: 'RELEASE NOTES',
         title: 'What’s New in ZeroToN?',
         updatedLabel: 'Updated on',
         date: 'Dec 29, 2026',
-        headline: 'Smoother Counter Updates & Accurate Live Tempo',
+        headline: 'Daily Time Star Cycle & Cross-Day 24h Rhodium',
         changes: [
-          'Eliminated the brief visual flicker when clicking +1: the global counter now steps cleanly and directly to the server-confirmed value.',
-          'More accurate Live Tempo calculation (⚡ clicks/min & Overdrive) without artificial jumps.',
-          'Includes all v1.08 updates: Total Active Days (📅), Leaderboard "Days" column, and one-time 42-click qualification.',
+          'Iron (1h), Copper (3h), Silver (6h), and Gold (12h) now reset fresh every day (00:00 CET/CEST) for rewarding daily goals.',
+          'Special Rhodium rule: the 24h Rhodium Star now accumulates open-page time across days (foreground or background) and stays clickable for a generous 10 minutes!',
+          'Previously accumulated open-page time automatically carries over into your Rhodium progress.',
+          'Updated the bilingual Game Guide (? Help) accordingly.',
         ],
         close: 'Close',
       },
@@ -1419,12 +1437,35 @@
 
   let currentLang = 'en';
 
+  const DACH_TIMEZONES = new Set([
+    'Europe/Berlin',
+    'Europe/Vienna',
+    'Europe/Zurich',
+    'Europe/Vaduz',
+    'Europe/Busingen',
+  ]);
+
   function detectBrowserLanguage() {
-    const navLang =
-      (typeof navigator !== 'undefined' &&
-        (navigator.language || (navigator.languages && navigator.languages[0]))) ||
-      'en';
-    return String(navLang).toLowerCase().startsWith('de') ? 'de' : 'en';
+    if (typeof navigator !== 'undefined') {
+      const primary = String(navigator.language || '').toLowerCase();
+      if (primary.startsWith('de')) return 'de';
+      if (Array.isArray(navigator.languages)) {
+        for (let i = 0; i < navigator.languages.length; i++) {
+          if (String(navigator.languages[i] || '').toLowerCase().startsWith('de')) {
+            return 'de';
+          }
+        }
+      }
+    }
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz && DACH_TIMEZONES.has(tz)) {
+        return 'de';
+      }
+    } catch (_err) {
+      // ignore if Intl timeZone is unavailable
+    }
+    return 'en';
   }
 
   function setLanguage(lang) {
