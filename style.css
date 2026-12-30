@@ -4169,6 +4169,79 @@ html[data-theme='light'] .era-badge {
   line-height: 1.58;
 }
 
+.help-backup-callout {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.14), rgba(245, 158, 11, 0.06));
+  border: 1px solid rgba(251, 191, 36, 0.52);
+  border-left: 4px solid var(--gold);
+  border-radius: var(--radius-md);
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.09);
+}
+
+.help-backup-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.help-backup-text {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  line-height: 1.55;
+}
+
+.help-backup-cta {
+  align-self: flex-start;
+  margin-top: 3px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  background: rgba(251, 191, 36, 0.16);
+  color: var(--gold);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+}
+
+.help-backup-cta:hover {
+  background: rgba(251, 191, 36, 0.26);
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.25);
+  transform: translateY(-1px);
+}
+
+:root[data-theme='light'] .help-backup-callout {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.1), rgba(245, 158, 11, 0.05));
+  border-color: rgba(180, 83, 9, 0.42);
+  border-left-color: #b45309;
+}
+
+:root[data-theme='light'] .help-backup-title,
+:root[data-theme='light'] .help-backup-cta {
+  color: #92400e;
+}
+
+:root[data-theme='light'] .help-backup-cta {
+  border-color: rgba(180, 83, 9, 0.5);
+  background: rgba(217, 119, 6, 0.12);
+}
+
+.backup-card.is-highlighted {
+  border-color: rgba(251, 191, 36, 0.8) !important;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.28), 0 0 24px rgba(251, 191, 36, 0.22);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
 .help-section {
   display: flex;
   flex-direction: column;

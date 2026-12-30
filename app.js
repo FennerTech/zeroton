@@ -1636,6 +1636,56 @@ const appState = {
     }
     dom.helpModalBody.appendChild(goalBox);
 
+    // Prominent Profile Backup & Name Safety callout right at the top
+    if (guide.backupCallout && typeof guide.backupCallout === 'object') {
+      const backupBox = document.createElement('section');
+      backupBox.className = 'help-backup-callout';
+
+      const backupTitle = document.createElement('h3');
+      backupTitle.className = 'help-backup-title';
+      backupTitle.textContent = guide.backupCallout.title;
+      backupBox.appendChild(backupTitle);
+
+      if (Array.isArray(guide.backupCallout.paragraphs)) {
+        guide.backupCallout.paragraphs.forEach((pText) => {
+          const p = document.createElement('p');
+          p.className = 'help-backup-text';
+          p.textContent = pText;
+          backupBox.appendChild(p);
+        });
+      }
+
+      if (guide.backupCallout.cta) {
+        const jumpBtn = document.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'help-backup-cta';
+        jumpBtn.textContent = guide.backupCallout.cta;
+        jumpBtn.addEventListener('click', () => {
+          closeHelpModal();
+          const progressTabBtn = dom.tabButtons.find((b) => b.dataset.tab === 'progress');
+          if (progressTabBtn) {
+            progressTabBtn.click();
+          }
+          requestAnimationFrame(() => {
+            const block = document.getElementById('progress-backup-block');
+            if (block) {
+              block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              const card = block.querySelector('.backup-card');
+              if (card) {
+                card.classList.remove('is-highlighted');
+                void card.offsetWidth;
+                card.classList.add('is-highlighted');
+                setTimeout(() => card.classList.remove('is-highlighted'), 2600);
+              }
+            }
+          });
+        });
+        backupBox.appendChild(jumpBtn);
+      }
+
+      dom.helpModalBody.appendChild(backupBox);
+    }
+
     // Structured sections
     if (Array.isArray(guide.sections)) {
       guide.sections.forEach((sec) => {
