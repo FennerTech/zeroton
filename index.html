@@ -71,7 +71,8 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="stylesheet" href="mascots.css?v=1">
 </head>
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
@@ -308,6 +309,16 @@
                 </button>
                 <button
                   type="button"
+                  id="mascot-toggle-btn"
+                  class="sound-toggle-btn is-on"
+                  aria-pressed="true"
+                  title="Seltene Nova- &amp; Piko-Cameos (Desktop &amp; Tablet) ein- oder ausschalten"
+                >
+                  <span id="mascot-toggle-icon" aria-hidden="true">🤖</span>
+                  <span id="mascot-toggle-text" class="sound-toggle-text" data-i18n="stars.mascotsOnLabel">Cameos an</span>
+                </button>
+                <button
+                  type="button"
                   id="sound-toggle-btn"
                   class="sound-toggle-btn is-on"
                   aria-pressed="true"
@@ -523,6 +534,35 @@
         </div>
       </section>
 
+      <!-- SISTER PROJECT CARD: NEON CHRONOS -->
+      <section class="sister-section" aria-label="NEON CHRONOS">
+        <a
+          href="https://fennertech.github.io/neonchronos/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="sister-card"
+        >
+          <div class="sister-media">
+            <img
+              id="sister-thumb-img"
+              src="neonchronos-thumb.jpg"
+              alt="NEON CHRONOS – Vorschau des Echtzeit-Sekundenzählers von Datenschrauber"
+              class="sister-img"
+              width="400"
+              height="300"
+              loading="lazy"
+              decoding="async"
+            >
+          </div>
+          <div class="sister-body">
+            <span class="sister-kicker" data-i18n="sister.kicker">✦ WEITERES SPIEL VON DATENSCHRAUBER</span>
+            <h2 class="sister-title" data-i18n="sister.title">NEON CHRONOS</h2>
+            <p class="sister-desc" data-i18n="sister.desc"></p>
+          </div>
+          <span class="sister-cta" data-i18n="sister.cta">NEON CHRONOS STARTEN ↗</span>
+        </a>
+      </section>
+
       <!-- SUBTLE YOUTUBE PROMO BANNER (Datenschrauber) -->
       <section class="promo-section" aria-label="Datenschrauber YouTube">
         <a
@@ -586,7 +626,7 @@
             aria-controls="changelog-modal"
             title="Letzte Verbesserung &amp; Versionshinweis anzeigen"
           >
-            v1.15
+            v1.17
           </button>
         </div>
       </div>
@@ -695,7 +735,7 @@
       <div class="rule-modal-head">
         <div class="rule-modal-meta">
           <span class="rule-modal-kicker" data-i18n="changelog.kicker">VERSIONSHINWEIS</span>
-          <span id="changelog-version-badge" class="changelog-version-badge">v1.15</span>
+          <span id="changelog-version-badge" class="changelog-version-badge">v1.17</span>
         </div>
         <button type="button" id="changelog-modal-close" class="celebration-close" aria-label="Schließen">×</button>
       </div>
@@ -736,9 +776,10 @@
     </div>
   </aside>
 
-  <script src="i18n.js?v=19" defer></script>
+  <script src="i18n.js?v=22" defer></script>
   <script src="rules.js?v=3" defer></script>
   <script src="extras.js?v=13" defer></script>
-  <script type="module" src="app.js?v=20"></script>
+  <script src="mascots.js?v=1" defer></script>
+  <script type="module" src="app.js?v=23"></script>
 </body>
 </html>

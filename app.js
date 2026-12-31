@@ -4,7 +4,7 @@
  * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
  */
 
-import { Storage } from './storage.js?v=19';
+import { Storage } from './storage.js?v=21';
 
 const global = window;
 const { I18n, Rules, Extras } = global.ZeroToN;
@@ -111,6 +111,9 @@ const appState = {
     dom.fxToggleBtn = document.getElementById('fx-toggle-btn');
     dom.fxToggleIcon = document.getElementById('fx-toggle-icon');
     dom.fxToggleText = document.getElementById('fx-toggle-text');
+    dom.mascotToggleBtn = document.getElementById('mascot-toggle-btn');
+    dom.mascotToggleIcon = document.getElementById('mascot-toggle-icon');
+    dom.mascotToggleText = document.getElementById('mascot-toggle-text');
     dom.soundToggleBtn = document.getElementById('sound-toggle-btn');
     dom.soundToggleIcon = document.getElementById('sound-toggle-icon');
     dom.soundToggleText = document.getElementById('sound-toggle-text');
@@ -209,6 +212,7 @@ const appState = {
     dom.vcLiveFields = document.getElementById('vc-live-fields');
     dom.vcLocalNote = document.getElementById('vc-local-note');
     dom.promoBannerImg = document.getElementById('promo-banner-img');
+    dom.sisterThumbImg = document.getElementById('sister-thumb-img');
 
     dom.ruleInfoModal = document.getElementById('rule-info-modal');
     dom.ruleModalId = document.getElementById('rule-modal-id');
@@ -286,11 +290,17 @@ const appState = {
     dom.ruleModalClose.setAttribute('aria-label', I18n.t('ruleInfo.close'));
     dom.soundToggleBtn.title = I18n.t('stars.soundToggleTitle');
     dom.fxToggleBtn.title = I18n.t('stars.fxToggleTitle');
+    if (dom.mascotToggleBtn) {
+      dom.mascotToggleBtn.title = I18n.t('stars.mascotsToggleTitle');
+    }
     if (dom.backupImportInput) {
       dom.backupImportInput.placeholder = I18n.t('progressView.backupImportPlaceholder');
     }
     if (dom.promoBannerImg) {
       dom.promoBannerImg.alt = I18n.t('promo.imgAlt');
+    }
+    if (dom.sisterThumbImg) {
+      dom.sisterThumbImg.alt = I18n.t('sister.imgAlt');
     }
 
     // Update theme swatch localized labels (including unlock requirement for locked prestige themes)
@@ -298,6 +308,7 @@ const appState = {
 
     updateSoundToggleUI();
     updateFxToggleUI();
+    updateMascotToggleUI();
 
     // Update active state on language buttons
     const lang = I18n.getLanguage();
@@ -839,12 +850,14 @@ const appState = {
     if (isOutsideTop) tr.classList.add('lb-outside-row');
 
     const tdRank = document.createElement('td');
+    tdRank.className = 'lb-col-rank';
     const rankSpan = document.createElement('span');
     rankSpan.className = 'rank-num' + (rank <= 3 ? ' rank-' + rank : '');
     rankSpan.textContent = '#' + I18n.formatNumber(rank);
     tdRank.appendChild(rankSpan);
 
     const tdName = document.createElement('td');
+    tdName.className = 'lb-col-name';
     tdName.textContent = player.name;
     if (isYou) {
       const tag = document.createElement('span');
@@ -870,18 +883,23 @@ const appState = {
     }
 
     const tdHof = document.createElement('td');
-    tdHof.className = 'num';
+    tdHof.className = 'num lb-col-hof';
+    tdHof.dataset.label = I18n.t('leaderboard.colMilestones');
     tdHof.textContent = I18n.formatNumber(player.hofCount);
 
     const tdDays = document.createElement('td');
-    tdDays.className = 'num';
+    tdDays.className = 'num lb-col-days';
+    tdDays.dataset.label = I18n.t('leaderboard.colDays');
     tdDays.textContent = I18n.formatNumber(player.activeDays || 0);
 
     const tdStars = document.createElement('td');
+    tdStars.className = 'lb-col-stars';
+    tdStars.dataset.label = I18n.t('leaderboard.colStars');
     tdStars.appendChild(createStarBadgesCell(player.stars));
 
     const tdClicks = document.createElement('td');
-    tdClicks.className = 'num';
+    tdClicks.className = 'num lb-col-clicks';
+    tdClicks.dataset.label = I18n.t('leaderboard.colClicks');
     tdClicks.textContent = I18n.formatNumber(player.clicks);
 
     tr.appendChild(tdRank);
@@ -907,7 +925,7 @@ const appState = {
     }
     if (!res.success) return;
     entry.engraving = res.engraving;
-    await refreshAllData({ force: true });
+    await refreshAllData({ force: false });
     showInfoToast(
       I18n.t('hallOfFame.engraveSavedTitle'),
       res.engraving ? '„' + res.engraving + '“' : I18n.t('hallOfFame.engraveClearedBody'),
@@ -1454,6 +1472,19 @@ const appState = {
       { label: I18n.t('progressView.statLuckyHits'), val: I18n.formatNumber(prog.luckyHits || 0) },
     ];
 
+    if (global.ZeroToN && global.ZeroToN.Mascots) {
+      const mStats = global.ZeroToN.Mascots.getStats();
+      statsCards.push({
+        label: I18n.t('progressView.statMascots'),
+        val:
+          '✨ ' +
+          I18n.formatNumber(mStats.nova || 0) +
+          ' · 🤖 ' +
+          I18n.formatNumber(mStats.piko || 0),
+        crewBadge: global.ZeroToN.Mascots.hasCrewBadge(),
+      });
+    }
+
     statsCards.forEach((sc) => {
       const card = document.createElement('div');
       card.className = 'profile-stat-card';
@@ -1465,6 +1496,12 @@ const appState = {
       val.textContent = sc.val;
       card.appendChild(lbl);
       card.appendChild(val);
+      if (sc.crewBadge) {
+        const badge = document.createElement('span');
+        badge.className = 'mascot-crew-badge';
+        badge.textContent = I18n.t('progressView.statMascotsCrewBadge');
+        card.appendChild(badge);
+      }
       dom.personalStatsGrid.appendChild(card);
     });
 
@@ -1509,7 +1546,7 @@ const appState = {
           I18n.formatNumber(era.number) +
           ' (' +
           pct.toFixed(1) +
-          ' %)';
+          '\u00A0%)';
 
         const bar = document.createElement('div');
         bar.className = 'quest-bar';
@@ -1720,6 +1757,59 @@ const appState = {
         }
 
         secEl.appendChild(list);
+
+        if (sec.isMascotSection && global.ZeroToN && global.ZeroToN.Mascots) {
+          const testBox = document.createElement('div');
+          testBox.className = 'help-mascot-test-box';
+
+          const btnRow = document.createElement('div');
+          btnRow.className = 'help-mascot-test-row';
+
+          const novaBtn = document.createElement('button');
+          novaBtn.type = 'button';
+          novaBtn.id = 'help-test-nova-btn';
+          novaBtn.className = 'help-mascot-test-btn is-nova';
+          novaBtn.textContent = I18n.t('mascots.testNovaBtn');
+          novaBtn.addEventListener('click', () => {
+            closeHelpModal();
+            setTimeout(() => {
+              if (global.ZeroToN && global.ZeroToN.Mascots) {
+                global.ZeroToN.Mascots.triggerTest('nova');
+              }
+            }, 120);
+          });
+
+          const pikoBtn = document.createElement('button');
+          pikoBtn.type = 'button';
+          pikoBtn.id = 'help-test-piko-btn';
+          pikoBtn.className = 'help-mascot-test-btn is-piko';
+          pikoBtn.textContent = I18n.t('mascots.testPikoBtn');
+          pikoBtn.addEventListener('click', () => {
+            closeHelpModal();
+            setTimeout(() => {
+              if (global.ZeroToN && global.ZeroToN.Mascots) {
+                global.ZeroToN.Mascots.triggerTest('piko');
+              }
+            }, 120);
+          });
+
+          btnRow.appendChild(novaBtn);
+          btnRow.appendChild(pikoBtn);
+          testBox.appendChild(btnRow);
+
+          const testNote = document.createElement('p');
+          testNote.className = 'help-mascot-test-note';
+          testNote.textContent = I18n.t('mascots.testNote');
+          testBox.appendChild(testNote);
+
+          const mobileNote = document.createElement('p');
+          mobileNote.className = 'help-mascot-mobile-note';
+          mobileNote.textContent = I18n.t('mascots.mobileNote');
+          testBox.appendChild(mobileNote);
+
+          secEl.appendChild(testBox);
+        }
+
         dom.helpModalBody.appendChild(secEl);
       });
     }
@@ -1882,6 +1972,73 @@ const appState = {
     dom.fxToggleText.textContent = I18n.t(
       appState.fxEnabled ? 'stars.fxOnLabel' : 'stars.fxOffLabel'
     );
+  }
+
+  function updateMascotToggleUI() {
+    if (!dom.mascotToggleBtn) return;
+    const Mascots = global.ZeroToN && global.ZeroToN.Mascots;
+    if (!Mascots) {
+      dom.mascotToggleBtn.classList.add('hidden');
+      return;
+    }
+    const enabled = Mascots.isEnabled();
+    dom.mascotToggleBtn.classList.toggle('is-on', enabled);
+    dom.mascotToggleBtn.setAttribute('aria-pressed', String(enabled));
+    dom.mascotToggleIcon.textContent = enabled ? '🤖' : '○';
+    dom.mascotToggleText.textContent = I18n.t(
+      enabled ? 'stars.mascotsOnLabel' : 'stars.mascotsOffLabel'
+    );
+  }
+
+  function initMascotsModule() {
+    const Mascots = global.ZeroToN && global.ZeroToN.Mascots;
+    if (!Mascots) return;
+    Mascots.init({
+      isSoundEnabled: () => appState.soundEnabled,
+      isFxEnabled: () => appState.fxEnabled,
+      isModalOpen: () =>
+        Boolean(
+          appState.helpModalOpen ||
+            appState.changelogModalOpen ||
+            appState.activeRuleInfo ||
+            appState.activeCelebration ||
+            (dom.consentBanner && !dom.consentBanner.classList.contains('hidden'))
+        ),
+      onRealCatch: ({ who, boostMs, unlockedCrewBadge }) => {
+        // Apply +15 min Time-Star Turbo to daily Time Stars & cross-day 24h Rhodium timer
+        if (appState.activityCycle && boostMs > 0) {
+          const cycle = appState.activityCycle;
+          cycle.elapsedMs = (cycle.elapsedMs || 0) + boostMs;
+          if (!cycle.spawnedInCycle || !cycle.spawnedInCycle.rhodium) {
+            cycle.rhodiumElapsedMs = Math.min(
+              Storage.CYCLE_DURATION_MS,
+              (cycle.rhodiumElapsedMs || 0) + boostMs
+            );
+          }
+          Storage.saveActivityCycle(cycle);
+          appState.lastCyclePersistAt = Date.now();
+          tickActivityEngine({ fromBoost: true });
+        }
+        renderProgressTab();
+
+        const charName = who === 'nova' ? 'Nova' : 'Piko';
+        const charIcon = who === 'nova' ? '✨' : '🤖';
+        const title = I18n.t('mascots.catchToastTitle')
+          .replace('{icon}', charIcon)
+          .replace('{name}', charName);
+        const body =
+          I18n.t('mascots.catchToastBody') +
+          (unlockedCrewBadge ? I18n.t('mascots.catchToastCrewSuffix') : '');
+        showInfoToast(title, body, true);
+      },
+      onTestCatch: ({ who }) => {
+        const charName = who === 'nova' ? 'Nova' : 'Piko';
+        const title = I18n.t('mascots.testToastTitle').replace('{name}', charName);
+        const body = I18n.t('mascots.testToastBody');
+        showInfoToast(title, body, true);
+      },
+    });
+    updateMascotToggleUI();
   }
 
   function isThemeUnlocked(themeId) {
@@ -2204,7 +2361,8 @@ const appState = {
     return true;
   }
 
-  function tickActivityEngine() {
+  function tickActivityEngine(options) {
+    const fromBoost = Boolean(options && options.fromBoost);
     const cycle = appState.activityCycle;
     if (!cycle) return;
 
@@ -2304,7 +2462,7 @@ const appState = {
         if (trackElapsed >= tier.thresholdMs) {
           cycle.spawnedInCycle[tier.id] = true;
           appState.lastCountdownBeepKey = null;
-          const overshootMs = trackElapsed - tier.thresholdMs;
+          const overshootMs = fromBoost ? 0 : trackElapsed - tier.thresholdMs;
           spawnOrQueueStar(cycle, tier.id, now, overshootMs);
           shouldPersist = true;
         }
@@ -2562,7 +2720,8 @@ const appState = {
       const now = Date.now();
       if (now - appState.lastForegroundRefreshAt >= 1500) {
         appState.lastForegroundRefreshAt = now;
-        refreshAllData({ force: true }).catch(() => {});
+        // Always refresh tiny 8-byte /state/c immediately; refresh 50-item lists only after real standby or cache expiry
+        refreshAllData({ force: wasStandby, forceCounter: true }).catch(() => {});
       }
     }
   }
@@ -2574,9 +2733,10 @@ const appState = {
   async function refreshAllData(options) {
     const opts = options || {};
     const force = Boolean(opts.force);
+    const forceCounter = Boolean(opts.forceCounter);
     try {
       const [counterState, hofResult, leaderboardData, playerProgress] = await Promise.all([
-        Storage.getCounterState({ force }),
+        Storage.getCounterState({ force: force || forceCounter }),
         Storage.getHallOfFame({ rarity: appState.hofRarityFilter, force }),
         Storage.getLeaderboard({ currentUserId: appState.localUser.userId, force }),
         Storage.getPlayerProgress(appState.localUser.userId),
@@ -2685,9 +2845,7 @@ const appState = {
       }
 
       await refreshAllData({
-        force: Boolean(
-          result.hofEntry || result.batonOverwrote99 || result.justQualifiedLeaderboard
-        ),
+        force: Boolean(result.justQualifiedLeaderboard),
       });
       triggerCounterFlash(result.rarity);
 
@@ -3085,6 +3243,16 @@ const appState = {
       }
     });
 
+    // Cameo Mascots (Nova & Piko) toggle — Desktop & Tablet only
+    if (dom.mascotToggleBtn) {
+      dom.mascotToggleBtn.addEventListener('click', () => {
+        const Mascots = global.ZeroToN && global.ZeroToN.Mascots;
+        if (!Mascots) return;
+        Mascots.setEnabled(!Mascots.isEnabled());
+        updateMascotToggleUI();
+      });
+    }
+
     // Celebration Share Text / PNG / Engrave buttons
     dom.celebrationShareText.addEventListener('click', async () => {
       if (!appState.activeCelebration || !appState.activeCelebration.hofEntry) return;
@@ -3132,7 +3300,10 @@ const appState = {
         }
         appState.soundEnabled = Storage.getSoundEnabled();
         appState.fxEnabled = Storage.getFxEnabled();
-        await refreshAllData();
+        appState.activityCycle = Storage.getActivityCycle();
+        appState.runtimeLastTickAt = Date.now();
+        renderChronosStarUI(Date.now());
+        await refreshAllData({ force: true });
         applyStaticTranslations();
         applyTheme(Storage.getSavedTheme());
         dom.backupImportInput.value = '';
@@ -3377,10 +3548,11 @@ const appState = {
       }
     );
 
-    // 6. Load initial lists & personal progress (cached 20s) + start standby & activity engines
+    // 6. Load initial lists & personal progress (cached 20s) + start standby, activity & mascot engines
     await refreshAllData({ force: true });
     await syncActiveActorCooldown();
     startActivityEngine();
+    initMascotsModule();
     resetIdleStandbyTimer();
 
     // 7. Wire up UI listeners

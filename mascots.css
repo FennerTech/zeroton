@@ -1,0 +1,438 @@
+/* ============================================================================
+ * ZeroToN — Datenschrauber Cameo Mascots Stylesheet (Nova & Piko)
+ * 100% self-contained & removable without affecting core ZeroToN styles.
+ * ============================================================================ */
+
+/* Full-viewport non-blocking stage */
+.mascot-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Flying / gliding mascot container driven by CSS custom properties */
+.mascot-actor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 6px 8px 14px;
+  border: none;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: transform, opacity;
+  animation: mascot-flight var(--mascot-duration, 12500ms) linear forwards;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+  transition: filter 0.16s ease;
+}
+
+.mascot-actor:hover {
+  filter: drop-shadow(0 0 14px rgba(var(--cyan-rgb, 0, 229, 255), 0.75))
+    drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+}
+
+.mascot-actor:focus-visible {
+  outline: 2px solid var(--cyan, #00e5ff);
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+
+.mascot-body {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  animation: mascot-bob 2.5s ease-in-out infinite;
+}
+
+.mascot-piko .mascot-body {
+  animation-duration: 2.1s;
+}
+
+/* Subtle horizontal tilt in direction of travel */
+.mascot-actor.is-going-right .mascot-img {
+  transform: rotate(3deg);
+}
+
+.mascot-actor.is-going-left .mascot-img {
+  transform: rotate(-3deg);
+}
+
+.mascot-img {
+  display: block;
+  width: auto;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Crisp, compact mascot sizes (72–90px tall) */
+.mascot-nova .mascot-img {
+  height: 86px;
+}
+
+.mascot-piko .mascot-img {
+  height: 76px;
+}
+
+/* Nova: subtle glowing hover ring beneath boots */
+.mascot-hover-ring {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  width: 36px;
+  height: 10px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border: 2px solid rgba(0, 229, 255, 0.85);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(232, 60, 247, 0.45) 0%,
+    rgba(0, 229, 255, 0.22) 55%,
+    transparent 80%
+  );
+  box-shadow:
+    0 0 10px rgba(0, 229, 255, 0.75),
+    0 0 16px rgba(232, 60, 247, 0.45);
+  animation: mascot-hover-pulse 1.35s ease-in-out infinite;
+}
+
+/* Piko: two small animated foot thrusters */
+.mascot-thrusters {
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 28px;
+  pointer-events: none;
+}
+
+.mascot-thruster {
+  width: 8px;
+  height: 12px;
+  border-radius: 50% 50% 60% 60% / 30% 30% 70% 70%;
+  background: radial-gradient(
+    ellipse at 50% 25%,
+    #ffffff 0%,
+    #38bdf8 40%,
+    rgba(251, 191, 36, 0.85) 75%,
+    transparent 100%
+  );
+  box-shadow:
+    0 2px 8px rgba(56, 189, 248, 0.85),
+    0 4px 12px rgba(251, 191, 36, 0.55);
+  transform-origin: top center;
+  animation: mascot-jet-flicker 0.28s ease-in-out infinite alternate;
+}
+
+.mascot-thruster-right {
+  animation-delay: 0.14s;
+}
+
+/* Catch pop animation */
+.mascot-actor.is-caught .mascot-body {
+  animation: mascot-catch-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Speech bubble at click position */
+.mascot-bubble {
+  position: fixed;
+  transform: translate(-50%, -100%);
+  max-width: min(290px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(9, 15, 28, 0.94);
+  border: 1px solid rgba(var(--cyan-rgb, 0, 229, 255), 0.55);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.5),
+    0 0 18px rgba(var(--cyan-rgb, 0, 229, 255), 0.22);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  animation: mascot-bubble-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.mascot-bubble-piko {
+  border-color: rgba(251, 191, 36, 0.62);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.5),
+    0 0 18px rgba(251, 191, 36, 0.22);
+}
+
+.mascot-bubble.is-fading {
+  opacity: 0;
+  transform: translate(-50%, -112%) scale(0.96);
+  transition: opacity 0.34s ease, transform 0.34s ease;
+}
+
+.mascot-bubble-head {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: var(--cyan, #00e5ff);
+}
+
+.mascot-bubble-piko .mascot-bubble-head {
+  color: var(--gold, #fbbf24);
+}
+
+.mascot-bubble-quote {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #f1f5f9;
+}
+
+.mascot-bubble-reward {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: rgba(34, 197, 94, 0.18);
+  border: 1px solid rgba(74, 222, 128, 0.45);
+  color: #86efac;
+}
+
+.mascot-bubble.is-test .mascot-bubble-reward {
+  background: rgba(148, 163, 184, 0.16);
+  border-color: rgba(148, 163, 184, 0.42);
+  color: #cbd5e1;
+}
+
+/* Light theme bubble polish */
+:root[data-theme='light'] .mascot-bubble {
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18);
+}
+
+:root[data-theme='light'] .mascot-bubble-quote {
+  color: #0f172a;
+}
+
+:root[data-theme='light'] .mascot-bubble-piko .mascot-bubble-head {
+  color: #b45309;
+}
+
+:root[data-theme='light'] .mascot-bubble-reward {
+  background: rgba(22, 163, 74, 0.12);
+  border-color: rgba(22, 163, 74, 0.42);
+  color: #166534;
+}
+
+:root[data-theme='light'] .mascot-bubble.is-test .mascot-bubble-reward {
+  background: rgba(100, 116, 139, 0.12);
+  border-color: rgba(100, 116, 139, 0.35);
+  color: #475569;
+}
+
+/* Help Modal: Mascot Test Controls Box */
+.help-mascot-test-box {
+  margin-top: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm, 10px);
+  background: rgba(var(--cyan-rgb, 0, 229, 255), 0.07);
+  border: 1px dashed rgba(var(--cyan-rgb, 0, 229, 255), 0.38);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.help-mascot-test-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.help-mascot-test-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--cyan-rgb, 0, 229, 255), 0.52);
+  background: rgba(var(--cyan-rgb, 0, 229, 255), 0.14);
+  color: var(--cyan, #00e5ff);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+}
+
+.help-mascot-test-btn:hover {
+  background: rgba(var(--cyan-rgb, 0, 229, 255), 0.24);
+  box-shadow: 0 0 12px rgba(var(--cyan-rgb, 0, 229, 255), 0.26);
+  transform: translateY(-1px);
+}
+
+.help-mascot-test-btn.is-piko {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.13);
+  color: var(--gold, #fbbf24);
+}
+
+.help-mascot-test-btn.is-piko:hover {
+  background: rgba(251, 191, 36, 0.24);
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.26);
+}
+
+:root[data-theme='light'] .help-mascot-test-btn.is-piko {
+  color: #b45309;
+  border-color: rgba(180, 83, 9, 0.48);
+}
+
+.help-mascot-test-note {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-muted, #94a3b8);
+  line-height: 1.45;
+}
+
+.help-mascot-mobile-note {
+  display: none;
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary, #cbd5e1);
+}
+
+/* Crew badge pill inside Stats Profile */
+.mascot-crew-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, rgba(0, 229, 255, 0.16), rgba(251, 191, 36, 0.18));
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  color: var(--gold, #fbbf24);
+}
+
+:root[data-theme='light'] .mascot-crew-badge {
+  color: #92400e;
+  border-color: rgba(180, 83, 9, 0.48);
+}
+
+/* Keyframes */
+@keyframes mascot-flight {
+  0% {
+    transform: translate3d(var(--mx0), var(--my0), 0);
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  95% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--mx1), var(--my1), 0);
+    opacity: 0;
+  }
+}
+
+@keyframes mascot-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+@keyframes mascot-hover-pulse {
+  0%,
+  100% {
+    transform: translateX(-50%) scale(0.92);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateX(-50%) scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes mascot-jet-flicker {
+  0% {
+    transform: scaleY(0.72) scaleX(0.9);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scaleY(1.22) scaleX(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes mascot-catch-pop {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  55% {
+    transform: scale(1.28);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+
+@keyframes mascot-bubble-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -86%) scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -100%) scale(1);
+  }
+}
+
+/* Strictly disable mascots & controls on smartphones (<= 680px) */
+@media (max-width: 680px) {
+  .mascot-stage,
+  #mascot-toggle-btn,
+  .help-mascot-test-row {
+    display: none !important;
+  }
+
+  .help-mascot-mobile-note {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-body,
+  .mascot-hover-ring,
+  .mascot-thruster {
+    animation: none;
+  }
+}
