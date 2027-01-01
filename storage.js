@@ -59,6 +59,7 @@ const KEYS = {
   CONSENT: 'zeroton_consent_timestamp_v1',
   CONSENT_PREFS: 'zeroton_consent_v2',
   NAME_HINT: 'zeroton_name_hint_seen_v1',
+  NAME_HINT_REASKED: 'zeroton_name_hint_reasked_v1',
   NAME_CUSTOMIZED: 'zeroton_name_customized_v1',
   NAME_CHANGED_AT: 'zeroton_name_changed_at_v1',
   NAME_LOCKED: 'zeroton_name_locked_v1',
@@ -82,6 +83,7 @@ const ERAS_CACHE_TTL_MS = 5 * 60 * 1000; // 5m cache for rare global eras
 const HOF_PAGE_SIZE = 50;
 const LEADERBOARD_LIMIT = 50;
 const LEADERBOARD_MIN_CLICKS = 42; // One-time qualification threshold to appear on the Leaderboard
+const LUCKY_MIN_AHEAD = 30; // Lucky Number ending must be at least 30 clicks ahead of current counter
 const SEVEN_DAYS_MS = 7 * 24 * 3600 * 1000;
 const LAUNCH_WEEK_KEY = '2026-W53'; // Launch week (Mon Dec 28, 2026) — existing day-1 totals count toward this week
 
@@ -680,12 +682,14 @@ function syncPersonalDailyAndStreak(prog, opts) {
   }
 
   if (opts && opts.touchStreak) {
-    // Ensure existing pre-update players keep at least their recorded streak days
+    // Only infer a prior active day for legacy pre-v1.08 players who already had a recorded streak date.
+    // Never infer from prog.clicks > 0 because prog.clicks is incremented BEFORE calling this on click #1!
+    const hadRecordedDayBefore = Boolean(prog.streak && prog.streak.lastActiveDate);
     const minExistingDays = Math.max(
       prog.totalActiveDays || 0,
       (prog.streak && prog.streak.best) || 0,
       (prog.streak && prog.streak.current) || 0,
-      prog.clicks > 0 ? 1 : 0
+      hadRecordedDayBefore ? 1 : 0
     );
     if (minExistingDays > (prog.totalActiveDays || 0)) {
       prog.totalActiveDays = minExistingDays;
@@ -926,7 +930,29 @@ function hasSeenNameHint() {
 
 function markNameHintSeen() {
   const nowIso = new Date().toISOString();
-  localStorage.setItem(KEYS.NAME_HINT, nowIso);
+  try {
+    localStorage.setItem(KEYS.NAME_HINT, nowIso);
+  } catch (_err) {
+    // ignore
+  }
+  return nowIso;
+}
+
+function hasReaskedNameHint() {
+  try {
+    return Boolean(localStorage.getItem(KEYS.NAME_HINT_REASKED));
+  } catch (_err) {
+    return false;
+  }
+}
+
+function markNameHintReasked() {
+  const nowIso = new Date().toISOString();
+  try {
+    localStorage.setItem(KEYS.NAME_HINT_REASKED, nowIso);
+  } catch (_err) {
+    // ignore
+  }
   return nowIso;
 }
 
@@ -1442,6 +1468,7 @@ async function registerClick(payload) {
     // 3. Baton Rule 99 -> 00 overwrite (same player)
     let batonOverwrote99 = false;
     let baton99Patch = null;
+    let baton99Details = null;
     let hofDelta = 0;
 
     if (
@@ -1461,6 +1488,7 @@ async function registerClick(payload) {
               await remove(prev99Ref);
               hofDelta -= 1;
               baton99Patch = { key: txMeta.prevLast99Key, removed: true };
+              baton99Details = { number: nextNumber - 1, removed: true, remainingCount: 0 };
             } else {
               const nextRar = Rules.getHighestRarity(remaining, val99.n);
               await update(prev99Ref, {
@@ -1472,6 +1500,11 @@ async function registerClick(payload) {
                 removed: false,
                 ruleIds: remaining,
                 rarity: nextRar,
+              };
+              baton99Details = {
+                number: nextNumber - 1,
+                removed: false,
+                remainingCount: remaining.length,
               };
             }
             batonOverwrote99 = true;
@@ -1898,6 +1931,7 @@ async function registerClick(payload) {
       cooldownMs,
       isCelebration,
       batonOverwrote99,
+      baton99Details,
       batonBlocked01: evaluation.batonBlocked01,
       newMysteryTarget: txMeta.newMysteryTarget,
       newlyCompletedQuests,
@@ -2413,8 +2447,12 @@ async function setSignatureHit(userId, entryNumber, entryRarity) {
 }
 
 async function setLuckyEnding(_userId, rawEnding) {
-  const num = Math.floor(Number(rawEnding));
-  if (!Number.isFinite(num) || num < 0 || num > 99) {
+  const trimmed = String(rawEnding === undefined || rawEnding === null ? '' : rawEnding).trim();
+  if (!trimmed || !/^\d{1,2}$/.test(trimmed)) {
+    return { success: false, reason: 'invalid' };
+  }
+  const num = Number(trimmed);
+  if (!Number.isInteger(num) || num < 0 || num > 99) {
     return { success: false, reason: 'invalid' };
   }
   const ending = String(num).padStart(2, '0');
@@ -2424,9 +2462,24 @@ async function setLuckyEnding(_userId, rawEnding) {
   if (prog.luckyDaily && prog.luckyDaily.date === today) {
     return { success: false, reason: 'already_set', ending: prog.luckyDaily.ending };
   }
+
+  // Require the chosen ending to be at least LUCKY_MIN_AHEAD (30) clicks ahead of the current counter
+  const currentCount = Math.max(0, Math.floor(Number(cache.counter) || 0));
+  let clicksAhead = (num - (currentCount % 100) + 100) % 100;
+  if (clicksAhead === 0) clicksAhead = 100;
+  if (clicksAhead < LUCKY_MIN_AHEAD) {
+    return {
+      success: false,
+      reason: 'too_close',
+      ending,
+      clicksAhead,
+      minAhead: LUCKY_MIN_AHEAD,
+    };
+  }
+
   prog.luckyDaily = { date: today, ending };
   savePersonalProgress(prog);
-  return { success: true, ending };
+  return { success: true, ending, clicksAhead };
 }
 
 async function recordActiveTime(_userId, deltaMs) {
@@ -2772,6 +2825,7 @@ export const Storage = {
   HOF_PAGE_SIZE,
   LEADERBOARD_LIMIT,
   LEADERBOARD_MIN_CLICKS,
+  LUCKY_MIN_AHEAD,
   createEmptyStars,
   getOrCreateLocalUser,
   ensureOwnUsernameReserved,
@@ -2788,6 +2842,8 @@ export const Storage = {
   saveConsentRecord,
   hasSeenNameHint,
   markNameHintSeen,
+  hasReaskedNameHint,
+  markNameHintReasked,
   hasCustomizedName,
   markNameCustomized,
   getNameChangeCooldownRemainingMs,

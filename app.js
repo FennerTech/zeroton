@@ -4,7 +4,7 @@
  * instant DE/EN switching, cooldown animations, celebration overlays, and tabs.
  */
 
-import { Storage } from './storage.js?v=21';
+import { Storage } from './storage.js?v=22';
 
 const global = window;
 const { I18n, Rules, Extras } = global.ZeroToN;
@@ -517,11 +517,30 @@ const appState = {
     dom.ruleInfoModal.classList.add('hidden');
   }
 
-  function dismissNameHint() {
+  function showNameHint() {
+    if (!dom.nameHintPopover || !dom.nameControl) return;
+    if (Storage.hasCustomizedName(appState.localUser && appState.localUser.name)) return;
+    dom.nameHintPopover.classList.remove('hidden');
+    dom.nameControl.classList.add('has-hint');
+  }
+
+  function dismissNameHint(persistChoice) {
+    if (persistChoice) {
+      Storage.markNameHintSeen();
+    }
     if (!dom.nameHintPopover.classList.contains('hidden')) {
       dom.nameHintPopover.classList.add('hidden');
       dom.nameControl.classList.remove('has-hint');
     }
+  }
+
+  function maybeReaskNameHintOnMilestone() {
+    if (!appState.localUser) return;
+    if (Storage.hasCustomizedName(appState.localUser.name)) return;
+    if (!Storage.hasSeenNameHint()) return; // Still visible or never dismissed yet
+    if (Storage.hasReaskedNameHint()) return; // Only politely re-ask once on a big milestone
+    Storage.markNameHintReasked();
+    showNameHint();
   }
 
   function renderHallHighlights() {
@@ -1393,6 +1412,20 @@ const appState = {
             I18n.t('progressView.luckySetToastBody').replace('{end}', res.ending),
             true
           );
+        } else if (res.reason === 'too_close') {
+          showInfoToast(
+            I18n.t('progressView.luckyTooCloseTitle'),
+            I18n.t('progressView.luckyTooCloseBody')
+              .replace('{min}', String(res.minAhead || Storage.LUCKY_MIN_AHEAD || 30))
+              .replace('{end}', res.ending || '')
+              .replace('{ahead}', String(res.clicksAhead || 0)),
+            true
+          );
+        } else if (res.reason === 'invalid') {
+          showInfoToast(
+            'progressView.luckyInvalidTitle',
+            'progressView.luckyInvalidBody'
+          );
         }
       };
 
@@ -1593,7 +1626,18 @@ const appState = {
     });
 
     if (cel.batonOverwrote99) {
-      dom.celebrationNote.textContent = I18n.t('celebration.batonOverwrote99');
+      const details = cel.baton99Details;
+      if (details && !details.removed) {
+        const key =
+          details.remainingCount >= 2
+            ? 'celebration.batonTrimmed99Combo'
+            : 'celebration.batonTrimmed99Single';
+        dom.celebrationNote.textContent = I18n.t(key)
+          .replace('{num}', I18n.formatNumber(details.number))
+          .replace('{count}', String(details.remainingCount));
+      } else {
+        dom.celebrationNote.textContent = I18n.t('celebration.batonOverwrote99');
+      }
       dom.celebrationNote.classList.remove('hidden');
     } else if (cel.batonBlocked01) {
       dom.celebrationNote.textContent = I18n.t('celebration.batonBlocked01');
@@ -1859,6 +1903,28 @@ const appState = {
           li.textContent = item;
           dom.changelogList.appendChild(li);
         });
+      }
+      const existingThanks = dom.changelogModal && dom.changelogModal.querySelector('.changelog-thanks');
+      if (existingThanks && existingThanks.parentNode) {
+        existingThanks.parentNode.removeChild(existingThanks);
+      }
+      if (cl.thanksLinkText && cl.thanksUrl && dom.changelogList.parentNode) {
+        const thanksEl = document.createElement('p');
+        thanksEl.className = 'changelog-thanks';
+        if (cl.thanksPrefix) {
+          thanksEl.appendChild(document.createTextNode(cl.thanksPrefix));
+        }
+        const link = document.createElement('a');
+        link.href = cl.thanksUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'changelog-thanks-link';
+        link.textContent = cl.thanksLinkText;
+        thanksEl.appendChild(link);
+        if (cl.thanksSuffix) {
+          thanksEl.appendChild(document.createTextNode(cl.thanksSuffix));
+        }
+        dom.changelogList.parentNode.insertBefore(thanksEl, dom.changelogList.nextSibling);
       }
     }
   }
@@ -2868,11 +2934,21 @@ const appState = {
           rarity: result.rarity,
           isCombo: result.isCombo,
           batonOverwrote99: result.batonOverwrote99,
+          baton99Details: result.baton99Details,
           batonBlocked01: result.batonBlocked01,
           hofEntry: result.hofEntry,
         });
+        // Politely re-ask default-name players once after their first Hall of Fame milestone
+        if (
+          appState.playerProgress &&
+          appState.playerProgress.hofCount <= 1 &&
+          !Storage.hasCustomizedName(appState.localUser.name)
+        ) {
+          setTimeout(() => maybeReaskNameHintOnMilestone(), 5300);
+        }
       } else if (result.justQualifiedLeaderboard) {
         showInfoToast('leaderboard.qualToastTitle', 'leaderboard.qualToastBody');
+        setTimeout(() => maybeReaskNameHintOnMilestone(), 1200);
       } else if (result.batonBlocked01) {
         showInfoToast('batonNotice.blocked01Title', 'batonNotice.blocked01Body');
       } else if (result.luckyHitEnding) {
@@ -3120,7 +3196,7 @@ const appState = {
           closeRuleInfoModal();
         }
         hideInfoToast();
-        dismissNameHint();
+        dismissNameHint(true);
         return;
       }
       if (e.code !== 'Space' && e.key !== ' ') return;
@@ -3182,16 +3258,16 @@ const appState = {
       dom.infoToastClose.addEventListener('click', hideInfoToast);
     }
 
-    // One-time player name hint: direct CTA focuses & selects the name input; "Später" dismisses
+    // Player name hint: "Namen eingeben" focuses input; "Später" remembers choice across reloads until a milestone
     if (dom.nameHintEdit) {
       dom.nameHintEdit.addEventListener('click', () => {
-        dismissNameHint();
+        dismissNameHint(true);
         dom.playerNameInput.focus();
         dom.playerNameInput.select();
       });
     }
-    dom.nameHintClose.addEventListener('click', dismissNameHint);
-    dom.playerNameInput.addEventListener('focus', dismissNameHint);
+    dom.nameHintClose.addEventListener('click', () => dismissNameHint(true));
+    dom.playerNameInput.addEventListener('focus', () => dismissNameHint(true));
 
     // Unlock Web Audio silently on first user interaction so background-tab alerts work reliably
     const unlockAudioOnce = () => {
@@ -3517,16 +3593,15 @@ const appState = {
     applyStaticTranslations();
     renderRulesOverview();
 
-    // 4. Privacy / consent banner (DSGVO Opt-In) + name reminder on visits until player picks a custom name
+    // 4. Privacy / consent banner (DSGVO Opt-In) + smart name hint (shown once on first visit, remembers "Later", re-asks once on first milestone)
     const consentRecord = Storage.getConsentRecord();
     if (!consentRecord) {
       dom.consentBanner.classList.remove('hidden');
     } else {
       applyConsentState(consentRecord);
     }
-    if (!Storage.hasCustomizedName(appState.localUser.name)) {
-      dom.nameHintPopover.classList.remove('hidden');
-      dom.nameControl.classList.add('has-hint');
+    if (!Storage.hasCustomizedName(appState.localUser.name) && !Storage.hasSeenNameHint()) {
+      showNameHint();
     }
 
     // 5. Subscribe EXCLUSIVELY to /state/c for ultra-lean real-time counter updates
