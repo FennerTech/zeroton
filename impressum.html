@@ -23,7 +23,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
@@ -295,11 +295,29 @@
 
       function getLang() {
         try {
+          if (window.location && window.location.search && typeof URLSearchParams === 'function') {
+            var q = String(new URLSearchParams(window.location.search).get('lang') || '').trim().toLowerCase();
+            if (q === 'de' || q === 'en') return q;
+          }
+        } catch (e) {}
+        try {
           var saved = localStorage.getItem(LANG_KEY);
           if (saved === 'de' || saved === 'en') return saved;
         } catch (e) {}
-        var nav = (navigator.language || 'en').toLowerCase();
-        return nav.indexOf('de') === 0 ? 'de' : 'en';
+        var primary = '';
+        if (Array.isArray(navigator.languages)) {
+          for (var i = 0; i < navigator.languages.length; i++) {
+            var cand = String(navigator.languages[i] || '').trim();
+            if (cand) {
+              primary = cand;
+              break;
+            }
+          }
+        }
+        if (!primary) {
+          primary = String(navigator.language || navigator.userLanguage || '').trim();
+        }
+        return /^de(?:$|[-_])/i.test(primary) ? 'de' : 'en';
       }
 
       function applyLang(lang) {

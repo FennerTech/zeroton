@@ -4537,7 +4537,9 @@ html[data-theme='rhodium'] .sister-cta {
 
 /* Version / Changelog Modal */
 .changelog-modal {
-  width: min(490px, 100%);
+  width: min(520px, 100%);
+  max-height: min(86vh, 720px);
+  overflow-y: auto;
 }
 
 .changelog-version-badge {
@@ -4626,6 +4628,72 @@ html[data-theme='rhodium'] .sister-cta {
 .changelog-thanks-link:hover,
 .changelog-thanks-link:focus-visible {
   opacity: 0.86;
+}
+
+.changelog-history-wrap {
+  margin: 0 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.changelog-history-toggle {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-medium);
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+.changelog-history-toggle:hover,
+.changelog-history-toggle:focus-visible {
+  border-color: rgba(var(--cyan-rgb), 0.55);
+  color: var(--cyan);
+  background: rgba(var(--cyan-rgb), 0.08);
+  outline: none;
+}
+
+.changelog-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.changelog-history-entry {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--card-bg);
+  border: 1px solid var(--border-subtle);
+}
+
+.changelog-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.changelog-history-headline {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+
+.changelog-history-items {
+  margin-bottom: 10px;
+}
+
+.changelog-history-entry .changelog-thanks {
+  margin: 4px 0 0;
 }
 
 .changelog-foot {

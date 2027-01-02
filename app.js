@@ -64,6 +64,8 @@ const appState = {
   activeRuleInfo: null,
   helpModalOpen: false,
   changelogModalOpen: false,
+  changelogHistoryExpanded: false,
+  activeInfoToast: null,
   infoToastTimer: null,
   nameSavedBadgeTimer: null,
   clickBusy: false,
@@ -262,7 +264,17 @@ const appState = {
 
     dom.playerNameInput.placeholder = I18n.t('header.namePlaceholder');
     dom.playerNameInput.title = I18n.t('header.nameTooltip');
+    if (dom.nameSavedIndicator) {
+      dom.nameSavedIndicator.textContent = I18n.t('header.nameSaved');
+    }
     dom.langSwitch.setAttribute('aria-label', I18n.t('header.langSwitchAria'));
+    const helpLangSwitch = document.querySelector('.help-lang-switch');
+    if (helpLangSwitch) {
+      helpLangSwitch.setAttribute('aria-label', I18n.t('header.langSwitchAria'));
+    }
+    if (dom.visitorCounterBar) {
+      dom.visitorCounterBar.setAttribute('aria-label', I18n.t('footer.vcLabel'));
+    }
     dom.themePicker.setAttribute('aria-label', I18n.t('header.themeSwitchAria'));
     if (dom.themeMobileToggle) {
       dom.themeMobileToggle.title = I18n.t('header.themeSwitchAria');
@@ -1669,6 +1681,7 @@ const appState = {
       clearTimeout(appState.infoToastTimer);
       appState.infoToastTimer = null;
     }
+    appState.activeInfoToast = null;
     if (dom.infoToast) {
       dom.infoToast.classList.add('hidden');
     }
@@ -1678,6 +1691,9 @@ const appState = {
     if (appState.infoToastTimer) {
       clearTimeout(appState.infoToastTimer);
     }
+    appState.activeInfoToast = isRawText
+      ? { isRaw: true }
+      : { isRaw: false, titleKey: titleText, bodyKey: bodyText };
     dom.infoToastTitle.textContent = isRawText ? titleText : I18n.t(titleText);
     dom.infoToastBody.textContent = isRawText ? bodyText : I18n.t(bodyText);
     dom.infoToast.classList.remove('hidden');
@@ -1882,6 +1898,26 @@ const appState = {
   // Version / Changelog Modal (Footer v1.08 button)
   // ---------------------------------------------------------------------------
 
+  function createChangelogThanksElement(entry) {
+    if (!entry || !entry.thanksLinkText || !entry.thanksUrl) return null;
+    const thanksEl = document.createElement('p');
+    thanksEl.className = 'changelog-thanks';
+    if (entry.thanksPrefix) {
+      thanksEl.appendChild(document.createTextNode(entry.thanksPrefix));
+    }
+    const link = document.createElement('a');
+    link.href = entry.thanksUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.className = 'changelog-thanks-link';
+    link.textContent = entry.thanksLinkText;
+    thanksEl.appendChild(link);
+    if (entry.thanksSuffix) {
+      thanksEl.appendChild(document.createTextNode(entry.thanksSuffix));
+    }
+    return thanksEl;
+  }
+
   function renderChangelogModal() {
     const cl = I18n.t('changelog');
     if (!cl || typeof cl !== 'object') return;
@@ -1904,27 +1940,96 @@ const appState = {
           dom.changelogList.appendChild(li);
         });
       }
-      const existingThanks = dom.changelogModal && dom.changelogModal.querySelector('.changelog-thanks');
-      if (existingThanks && existingThanks.parentNode) {
-        existingThanks.parentNode.removeChild(existingThanks);
-      }
-      if (cl.thanksLinkText && cl.thanksUrl && dom.changelogList.parentNode) {
-        const thanksEl = document.createElement('p');
-        thanksEl.className = 'changelog-thanks';
-        if (cl.thanksPrefix) {
-          thanksEl.appendChild(document.createTextNode(cl.thanksPrefix));
+
+      const modalInner = dom.changelogList.parentNode;
+      if (modalInner) {
+        modalInner
+          .querySelectorAll('.changelog-thanks-current, .changelog-history-wrap')
+          .forEach((el) => el.remove());
+
+        const thanksEl = createChangelogThanksElement(cl);
+        if (thanksEl) {
+          thanksEl.classList.add('changelog-thanks-current');
+          modalInner.insertBefore(thanksEl, dom.changelogList.nextSibling);
         }
-        const link = document.createElement('a');
-        link.href = cl.thanksUrl;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.className = 'changelog-thanks-link';
-        link.textContent = cl.thanksLinkText;
-        thanksEl.appendChild(link);
-        if (cl.thanksSuffix) {
-          thanksEl.appendChild(document.createTextNode(cl.thanksSuffix));
+
+        if (Array.isArray(cl.history) && cl.history.length > 0) {
+          const wrap = document.createElement('div');
+          wrap.className = 'changelog-history-wrap';
+
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.id = 'changelog-history-toggle';
+          toggleBtn.className = 'changelog-history-toggle';
+          toggleBtn.setAttribute('aria-expanded', String(appState.changelogHistoryExpanded));
+          toggleBtn.textContent = (
+            appState.changelogHistoryExpanded ? cl.historyHide : cl.historyShow
+          ).replace('{count}', String(cl.history.length));
+
+          const histList = document.createElement('div');
+          histList.className =
+            'changelog-history-list' + (appState.changelogHistoryExpanded ? '' : ' hidden');
+
+          cl.history.forEach((entry) => {
+            const card = document.createElement('article');
+            card.className = 'changelog-history-entry';
+
+            const head = document.createElement('div');
+            head.className = 'changelog-history-head';
+
+            const verBadge = document.createElement('span');
+            verBadge.className = 'changelog-version-badge';
+            verBadge.textContent = entry.version;
+
+            const dt = document.createElement('span');
+            dt.className = 'changelog-date';
+            dt.textContent = entry.date;
+
+            head.appendChild(verBadge);
+            head.appendChild(dt);
+            card.appendChild(head);
+
+            if (entry.headline) {
+              const hl = document.createElement('div');
+              hl.className = 'changelog-history-headline';
+              hl.textContent = entry.headline;
+              card.appendChild(hl);
+            }
+
+            if (Array.isArray(entry.changes) && entry.changes.length > 0) {
+              const ul = document.createElement('ul');
+              ul.className = 'changelog-list changelog-history-items';
+              entry.changes.forEach((cText) => {
+                const li = document.createElement('li');
+                li.textContent = cText;
+                ul.appendChild(li);
+              });
+              card.appendChild(ul);
+            }
+
+            const entryThanks = createChangelogThanksElement(entry);
+            if (entryThanks) {
+              card.appendChild(entryThanks);
+            }
+
+            histList.appendChild(card);
+          });
+
+          toggleBtn.addEventListener('click', () => {
+            appState.changelogHistoryExpanded = !appState.changelogHistoryExpanded;
+            toggleBtn.setAttribute('aria-expanded', String(appState.changelogHistoryExpanded));
+            toggleBtn.textContent = (
+              appState.changelogHistoryExpanded ? cl.historyHide : cl.historyShow
+            ).replace('{count}', String(cl.history.length));
+            histList.classList.toggle('hidden', !appState.changelogHistoryExpanded);
+          });
+
+          wrap.appendChild(toggleBtn);
+          wrap.appendChild(histList);
+
+          const foot = modalInner.querySelector('.changelog-foot');
+          modalInner.insertBefore(wrap, foot || null);
         }
-        dom.changelogList.parentNode.insertBefore(thanksEl, dom.changelogList.nextSibling);
       }
     }
   }
@@ -1932,6 +2037,7 @@ const appState = {
   function openChangelogModal() {
     if (!dom.changelogModal) return;
     appState.changelogModalOpen = true;
+    appState.changelogHistoryExpanded = false;
     renderChangelogModal();
     dom.changelogModal.classList.remove('hidden');
     if (dom.changelogModalClose) {
@@ -3039,6 +3145,23 @@ const appState = {
   function switchLanguage(lang) {
     const normalized = Storage.saveLanguage(lang);
     I18n.setLanguage(normalized);
+    // Clear ?lang= query param so a subsequent reload keeps the user's newly picked language
+    try {
+      if (global.location && global.location.search && global.history && global.history.replaceState) {
+        const params = new URLSearchParams(global.location.search);
+        if (params.has('lang')) {
+          params.delete('lang');
+          const nextSearch = params.toString();
+          const nextUrl =
+            global.location.pathname +
+            (nextSearch ? '?' + nextSearch : '') +
+            (global.location.hash || '');
+          global.history.replaceState(null, '', nextUrl);
+        }
+      }
+    } catch (_err) {
+      // ignore history errors
+    }
     applyStaticTranslations();
     renderCounterAndStats();
     renderHallOfFame();
@@ -3056,6 +3179,14 @@ const appState = {
     }
     if (appState.changelogModalOpen) {
       renderChangelogModal();
+    }
+    if (appState.activeInfoToast && !dom.infoToast.classList.contains('hidden')) {
+      if (!appState.activeInfoToast.isRaw) {
+        dom.infoToastTitle.textContent = I18n.t(appState.activeInfoToast.titleKey);
+        dom.infoToastBody.textContent = I18n.t(appState.activeInfoToast.bodyKey);
+      } else {
+        hideInfoToast();
+      }
     }
     renderChronosStarUI(Date.now());
     if (appState.cooldown.endTime <= Date.now()) {
@@ -3561,11 +3692,13 @@ const appState = {
     initStarScheduleGrid();
 
     // 1. Language, Theme & Sound initialization
-    let lang = Storage.getSavedLanguage();
+    //    Priority: 1) URL ?lang=en|de -> 2) saved localStorage -> 3) browser primary language (strictly de* -> de, all else -> en)
+    const urlLang = I18n.getUrlLanguage();
+    let lang = urlLang || Storage.getSavedLanguage();
     if (!lang) {
       lang = I18n.detectBrowserLanguage();
-      Storage.saveLanguage(lang);
     }
+    Storage.saveLanguage(lang);
     I18n.setLanguage(lang);
 
     appState.soundEnabled = Storage.getSoundEnabled();

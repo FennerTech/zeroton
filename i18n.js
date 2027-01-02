@@ -484,7 +484,7 @@
               },
               {
                 badge: 'Fußzeile, Version & Datenschutz',
-                desc: 'Ganz unten in der Fußzeile findest du das Impressum, die jederzeit änderbaren Datenschutzeinstellungen, den kleinen Versions-Button (z. B. v1.18) für die neuesten Änderungen sowie (bei deiner Zustimmung) den optionalen Fennertech-Besucherzähler.',
+                desc: 'Ganz unten in der Fußzeile findest du das Impressum, die jederzeit änderbaren Datenschutzeinstellungen, den kleinen Versions-Button (z. B. v1.19) für die neuesten Änderungen (inkl. Historie) sowie (bei deiner Zustimmung) den optionalen Fennertech-Besucherzähler.',
               },
             ],
           },
@@ -537,23 +537,38 @@
         mobileNote: 'Hinweis: Auf Smartphones (≤ 680 px) sind Nova & Piko automatisch deaktiviert, damit die mobile Bedienung frei bleibt.',
       },
       changelog: {
-        version: 'v1.18',
+        version: 'v1.19',
         versionBtnTitle: 'Letzte Verbesserung & Versionshinweis anzeigen',
         kicker: 'VERSIONSHINWEIS',
         title: 'Was ist neu in ZeroToN?',
         updatedLabel: 'Aktualisiert am',
-        date: '01.01.2027',
-        headline: 'Community-Feinschliff: Aktive Tage, Staffelstab, Glückszahl & Vorschau',
+        date: '02.01.2027',
+        headline: 'Exakte Sprach-Erkennung, ?lang-Direktlinks & Versions-Historie',
         changes: [
-          'Bugfix bei „Aktive Tage“: Neue Spieler starten beim allerersten Klick jetzt exakt bei 1 Tag (statt versehentlich 2).',
-          'Klarere Staffelstab-Meldung: Behält eine 99er-Zahl weitere Kategorien (z. B. 1.999), zeigt der Hinweis jetzt genau an, dass sie als Kombi in der Ruhmeshalle bleibt.',
-          'Fairere Glückszahl des Tages (00–99): Gewählte Endziffern müssen nun mindestens 30 Klicks voraus liegen.',
-          'Zurückhaltenderer Namens-Hinweis („Später“ wird gemerkt und fragt nur einmal beim ersten Meilenstein wieder nach) + englische Standard-Linkvorschau (und de.html für deutsche Posts).',
+          'Präzisere automatische Sprach-Erkennung: Nur noch deutschsprachige Browser (de, de-DE, de-AT, de-CH) starten auf Deutsch – alle anderen Länder weltweit starten zuverlässig auf Englisch (ohne Zeitzonen- oder Zweitsprachen-Fehlzuordnung).',
+          'Neue Direkt-Sprachlinks per URL-Parameter: Über ?lang=en oder ?lang=de lässt sich ZeroToN gezielt in Englisch oder Deutsch öffnen.',
+          'Noch saubererer Sprachwechsel: Auch offene Hinweis-Toasts und dynamische Beschriftungen werden beim Umschalten ohne Mischtext aktualisiert.',
+          'Neu: Aufklappbare Versions-Historie direkt in diesem Fenster, damit ältere Updates (ab v1.18) dauerhaft nachlesbar bleiben.',
         ],
-        thanksPrefix: 'Vielen Dank an ',
-        thanksLinkText: 'Adam',
-        thanksUrl: 'https://x.com/adamdotenv',
-        thanksSuffix: ' für das großartige Feedback!',
+        historyShow: 'Ältere Versionen anzeigen ({count}) ▾',
+        historyHide: 'Ältere Versionen ausblenden ▴',
+        history: [
+          {
+            version: 'v1.18',
+            date: '01.01.2027',
+            headline: 'Community-Feinschliff: Aktive Tage, Staffelstab, Glückszahl & Vorschau',
+            changes: [
+              'Bugfix bei „Aktive Tage“: Neue Spieler starten beim allerersten Klick jetzt exakt bei 1 Tag (statt versehentlich 2).',
+              'Klarere Staffelstab-Meldung: Behält eine 99er-Zahl weitere Kategorien (z. B. 1.999), zeigt der Hinweis jetzt genau an, dass sie als Kombi in der Ruhmeshalle bleibt.',
+              'Fairere Glückszahl des Tages (00–99): Gewählte Endziffern müssen nun mindestens 30 Klicks voraus liegen.',
+              'Zurückhaltenderer Namens-Hinweis („Später“ wird gemerkt und fragt nur einmal beim ersten Meilenstein wieder nach) + englische Standard-Linkvorschau (und de.html für deutsche Posts).',
+            ],
+            thanksPrefix: 'Vielen Dank an ',
+            thanksLinkText: 'Adam',
+            thanksUrl: 'https://x.com/adamdotenv',
+            thanksSuffix: ' für das großartige Feedback!',
+          },
+        ],
         close: 'Schließen',
       },
       consent: {
@@ -1283,7 +1298,7 @@
               },
               {
                 badge: 'Footer, Version & Privacy',
-                desc: 'At the very bottom footer you can open the Legal Notice & Privacy page, adjust your Privacy Settings anytime, click the subtle version button (e.g. v1.18) to read the latest update notes, and view the optional Fennertech visitor counter if enabled.',
+                desc: 'At the very bottom footer you can open the Legal Notice & Privacy page, adjust your Privacy Settings anytime, click the subtle version button (e.g. v1.19) to read the latest update notes and version history, and view the optional Fennertech visitor counter if enabled.',
               },
             ],
           },
@@ -1336,23 +1351,38 @@
         mobileNote: 'Note: Nova & Piko are automatically disabled on smartphones (≤ 680px) to keep mobile play uncluttered.',
       },
       changelog: {
-        version: 'v1.18',
+        version: 'v1.19',
         versionBtnTitle: 'View latest update & release notes',
         kicker: 'RELEASE NOTES',
         title: 'What’s New in ZeroToN?',
         updatedLabel: 'Updated on',
-        date: 'Jan 1, 2027',
-        headline: 'Community Polish: Active Days, Baton Rule, Lucky Number & Previews',
+        date: 'Jan 2, 2027',
+        headline: 'Strict Language Detection, ?lang Direct Links & Version History',
         changes: [
-          'Fixed an Active Days bug so brand-new players start at exactly 1 active day on their first click instead of 2.',
-          'Clearer Baton Rule message: when a 99 number keeps other categories (such as 1,999), the notice now clarifies that it stays in the Hall of Fame as a combo.',
-          'Fairer Lucky Number of the Day (00–99): chosen endings must now be at least 30 clicks ahead of the current counter.',
-          'Less intrusive player name reminder ("Later" is remembered across reloads and politely asks once again at a milestone) + English default link preview metadata (plus de.html for German shares).',
+          'Stricter automatic language detection: only German-language browsers (de, de-DE, de-AT, de-CH) start in German — all other languages worldwide default cleanly to English (no timezone or secondary-language false positives).',
+          'Direct language URL parameters: share ?lang=en or ?lang=de to open ZeroToN directly in English or German with highest priority.',
+          'Cleaner live language switching: open notification toasts and dynamic UI labels now update cleanly without mixed-language text.',
+          'New collapsible Version History right inside this window so past release notes (starting with v1.18) remain archived.',
         ],
-        thanksPrefix: 'Special thanks to ',
-        thanksLinkText: 'Adam',
-        thanksUrl: 'https://x.com/adamdotenv',
-        thanksSuffix: ' for the great feedback!',
+        historyShow: 'Show older versions ({count}) ▾',
+        historyHide: 'Hide older versions ▴',
+        history: [
+          {
+            version: 'v1.18',
+            date: 'Jan 1, 2027',
+            headline: 'Community Polish: Active Days, Baton Rule, Lucky Number & Previews',
+            changes: [
+              'Fixed an Active Days bug so brand-new players start at exactly 1 active day on their first click instead of 2.',
+              'Clearer Baton Rule message: when a 99 number keeps other categories (such as 1,999), the notice now clarifies that it stays in the Hall of Fame as a combo.',
+              'Fairer Lucky Number of the Day (00–99): chosen endings must now be at least 30 clicks ahead of the current counter.',
+              'Less intrusive player name reminder ("Later" is remembered across reloads and politely asks once again at a milestone) + English default link preview metadata (plus de.html for German shares).',
+            ],
+            thanksPrefix: 'Special thanks to ',
+            thanksLinkText: 'Adam',
+            thanksUrl: 'https://x.com/adamdotenv',
+            thanksSuffix: ' for the great feedback!',
+          },
+        ],
         close: 'Close',
       },
       consent: {
@@ -1607,33 +1637,72 @@
 
   let currentLang = 'en';
 
-  const DACH_TIMEZONES = new Set([
-    'Europe/Berlin',
-    'Europe/Vienna',
-    'Europe/Zurich',
-    'Europe/Vaduz',
-    'Europe/Busingen',
-  ]);
+  /**
+   * Reads optional ?lang=en or ?lang=de from URL query string (highest priority).
+   */
+  function getUrlLanguage(searchOverride) {
+    try {
+      const search =
+        typeof searchOverride === 'string'
+          ? searchOverride
+          : typeof global !== 'undefined' && global.location && typeof global.location.search === 'string'
+            ? global.location.search
+            : '';
+      if (!search) return null;
+      if (typeof URLSearchParams === 'function') {
+        const val = String(new URLSearchParams(search).get('lang') || '')
+          .trim()
+          .toLowerCase();
+        if (val === 'de' || val === 'en') return val;
+      } else {
+        const m = search.match(/[?&]lang=([a-z]{2})(?:&|$)/i);
+        if (m) {
+          const val = m[1].toLowerCase();
+          if (val === 'de' || val === 'en') return val;
+        }
+      }
+    } catch (_err) {
+      // ignore malformed URL
+    }
+    return null;
+  }
 
-  function detectBrowserLanguage() {
-    if (typeof navigator !== 'undefined') {
-      const primary = String(navigator.language || '').toLowerCase();
-      if (primary.startsWith('de')) return 'de';
-      if (Array.isArray(navigator.languages)) {
-        for (let i = 0; i < navigator.languages.length; i++) {
-          if (String(navigator.languages[i] || '').toLowerCase().startsWith('de')) {
-            return 'de';
-          }
+  /**
+   * Detects initial browser language strictly from the primary browser language:
+   * - ONLY German browser locales (de, de-DE, de-AT, de-CH, ...) -> 'de'
+   * - ALL other locales worldwide (en-US, fr-FR, pl-PL, nl-NL, es-ES, ja-JP, empty/unknown) -> 'en'
+   */
+  function detectBrowserLanguage(languagesOverride, primaryOverride) {
+    let primary = '';
+    const langsList =
+      languagesOverride !== undefined
+        ? languagesOverride
+        : typeof navigator !== 'undefined' && Array.isArray(navigator.languages)
+          ? navigator.languages
+          : null;
+
+    if (Array.isArray(langsList)) {
+      for (let i = 0; i < langsList.length; i++) {
+        const candidate = String(langsList[i] || '').trim();
+        if (candidate) {
+          primary = candidate;
+          break;
         }
       }
     }
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      if (tz && DACH_TIMEZONES.has(tz)) {
-        return 'de';
-      }
-    } catch (_err) {
-      // ignore if Intl timeZone is unavailable
+
+    if (!primary) {
+      const fallbackNav =
+        primaryOverride !== undefined
+          ? primaryOverride
+          : typeof navigator !== 'undefined'
+            ? navigator.language || navigator.userLanguage || ''
+            : '';
+      primary = String(fallbackNav || '').trim();
+    }
+
+    if (/^de(?:$|[-_])/i.test(primary)) {
+      return 'de';
     }
     return 'en';
   }
@@ -1928,6 +1997,7 @@
 
   const I18n = {
     translations,
+    getUrlLanguage,
     detectBrowserLanguage,
     setLanguage,
     getLanguage,
