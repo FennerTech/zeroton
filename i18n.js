@@ -454,12 +454,12 @@
             title: '5. Die 4 Bereiche (Tabs)',
             items: [
               {
-                badge: 'Ruhmeshalle',
-                desc: 'Chronik aller getroffenen Sonderzahlen (filterbar nach Bronze, Silber, Gold, Legendär). Klicke auf ein Kategorie-Feld (ⓘ) für die mathematische Erklärung. Bei eigenen Treffern kannst du Text teilen (📋), eine Trophäen-Grafik speichern (🖼 PNG), eine Zahl als Signatur anpinnen (📌) oder bei Gold/Legendär eine kurze Gravur (✍) hinterlassen.',
-              },
-              {
                 badge: 'Rangliste (Gesamt | Woche)',
                 desc: 'Umschaltbar zwischen der Ewigen Rangliste („Gesamt“) und „Diese Woche“ (fairer Neustart für alle jeden Montag um 00:00 Uhr MEZ/MESZ). Wer zum ersten Mal spielt, qualifiziert sich einmalig ab 42 Klicks dauerhaft für die Rangliste. In beiden Ansichten gilt dieselbe Rangfolge: 1. Sonderzahlen → 2. Aktive Tage → 3. Zeit-Sterne (Rhodium → Gold → Silber → Kupfer → Eisen) → 4. Klicks. Zeigt Top 50 + eigene Position, nächsten Rivalen (⚔️) und Wochen-Champion (👑 Woche).',
+              },
+              {
+                badge: 'Ruhmeshalle',
+                desc: 'Chronik aller getroffenen Sonderzahlen (filterbar nach Bronze, Silber, Gold, Legendär). Klicke auf ein Kategorie-Feld (ⓘ) für die mathematische Erklärung. Bei eigenen Treffern kannst du Text teilen (📋), eine Trophäen-Grafik speichern (🖼 PNG), eine Zahl als Signatur anpinnen (📌) oder bei Gold/Legendär eine kurze Gravur (✍) hinterlassen.',
               },
               {
                 badge: 'Regelwerk (31)',
@@ -484,7 +484,7 @@
               },
               {
                 badge: 'Fußzeile, Version & Datenschutz',
-                desc: 'Ganz unten in der Fußzeile findest du das Impressum, die jederzeit änderbaren Datenschutzeinstellungen, den kleinen Versions-Button (z. B. v1.19) für die neuesten Änderungen (inkl. Historie) sowie (bei deiner Zustimmung) den optionalen Fennertech-Besucherzähler.',
+                desc: 'Ganz unten in der Fußzeile findest du das Impressum, die jederzeit änderbaren Datenschutzeinstellungen, den kleinen Versions-Button (z. B. v1.20) für die neuesten Änderungen (inkl. Historie) sowie (bei deiner Zustimmung) den optionalen Fennertech-Besucherzähler.',
               },
             ],
           },
@@ -537,22 +537,30 @@
         mobileNote: 'Hinweis: Auf Smartphones (≤ 680 px) sind Nova & Piko automatisch deaktiviert, damit die mobile Bedienung frei bleibt.',
       },
       changelog: {
-        version: 'v1.19',
+        version: 'v1.20',
         versionBtnTitle: 'Letzte Verbesserung & Versionshinweis anzeigen',
         kicker: 'VERSIONSHINWEIS',
         title: 'Was ist neu in ZeroToN?',
         updatedLabel: 'Aktualisiert am',
         date: '02.01.2027',
-        headline: 'Exakte Sprach-Erkennung, ?lang-Direktlinks & Versions-Historie',
+        headline: 'Rangliste jetzt direkt auf Platz 1 der Tabs',
         changes: [
-          'Präzisere automatische Sprach-Erkennung: Nur noch deutschsprachige Browser (de, de-DE, de-AT, de-CH) starten auf Deutsch – alle anderen Länder weltweit starten zuverlässig auf Englisch (ohne Zeitzonen- oder Zweitsprachen-Fehlzuordnung).',
-          'Neue Direkt-Sprachlinks per URL-Parameter: Über ?lang=en oder ?lang=de lässt sich ZeroToN gezielt in Englisch oder Deutsch öffnen.',
-          'Noch saubererer Sprachwechsel: Auch offene Hinweis-Toasts und dynamische Beschriftungen werden beim Umschalten ohne Mischtext aktualisiert.',
-          'Neu: Aufklappbare Versions-Historie direkt in diesem Fenster, damit ältere Updates (ab v1.18) dauerhaft nachlesbar bleiben.',
+          'Die globale Rangliste (Gesamt & Diese Woche) steht jetzt als erster Standard-Tab direkt im Fokus, die Ruhmeshalle folgt direkt daneben auf Position 2.',
         ],
         historyShow: 'Ältere Versionen anzeigen ({count}) ▾',
         historyHide: 'Ältere Versionen ausblenden ▴',
         history: [
+          {
+            version: 'v1.19',
+            date: '02.01.2027',
+            headline: 'Exakte Sprach-Erkennung, ?lang-Direktlinks & Versions-Historie',
+            changes: [
+              'Präzisere automatische Sprach-Erkennung: Nur noch deutschsprachige Browser (de, de-DE, de-AT, de-CH) starten auf Deutsch – alle anderen Länder weltweit starten zuverlässig auf Englisch (ohne Zeitzonen- oder Zweitsprachen-Fehlzuordnung).',
+              'Neue Direkt-Sprachlinks per URL-Parameter: Über ?lang=en oder ?lang=de lässt sich ZeroToN gezielt in Englisch oder Deutsch öffnen.',
+              'Noch saubererer Sprachwechsel: Auch offene Hinweis-Toasts und dynamische Beschriftungen werden beim Umschalten ohne Mischtext aktualisiert.',
+              'Neu: Aufklappbare Versions-Historie direkt in diesem Fenster, damit ältere Updates (ab v1.18) dauerhaft nachlesbar bleiben.',
+            ],
+          },
           {
             version: 'v1.18',
             date: '01.01.2027',
@@ -1268,12 +1276,12 @@
             title: '5. The 4 Tabs',
             items: [
               {
-                badge: 'Hall of Fame',
-                desc: 'Chronological log of special hits (filterable by Bronze, Silver, Gold, Legendary). Click any category chip (ⓘ) for its mathematical explanation. On your own hits you can copy share text (📋), download a trophy card (🖼 PNG), pin a Signature number (📌), or add a short Engraving (✍) on Gold/Legendary hits.',
-              },
-              {
                 badge: 'Leaderboard (All-Time | Week)',
                 desc: 'Switch anytime between the eternal "All-Time" board and "This Week" (a fresh start for everyone every Monday at 00:00 CET/CEST). First-time players permanently qualify for the Leaderboard once they reach 42 total clicks. Both views use the exact same strict order: 1) Special Numbers → 2) Active Days → 3) Time Stars (Rhodium → Gold → Silver → Copper → Iron) → 4) Clicks. Includes Top 50 + your own rank, Next Rival tracker (⚔️), and Weekly Champion (👑 Week).',
+              },
+              {
+                badge: 'Hall of Fame',
+                desc: 'Chronological log of special hits (filterable by Bronze, Silver, Gold, Legendary). Click any category chip (ⓘ) for its mathematical explanation. On your own hits you can copy share text (📋), download a trophy card (🖼 PNG), pin a Signature number (📌), or add a short Engraving (✍) on Gold/Legendary hits.',
               },
               {
                 badge: 'Rules (31)',
@@ -1298,7 +1306,7 @@
               },
               {
                 badge: 'Footer, Version & Privacy',
-                desc: 'At the very bottom footer you can open the Legal Notice & Privacy page, adjust your Privacy Settings anytime, click the subtle version button (e.g. v1.19) to read the latest update notes and version history, and view the optional Fennertech visitor counter if enabled.',
+                desc: 'At the very bottom footer you can open the Legal Notice & Privacy page, adjust your Privacy Settings anytime, click the subtle version button (e.g. v1.20) to read the latest update notes and version history, and view the optional Fennertech visitor counter if enabled.',
               },
             ],
           },
@@ -1351,22 +1359,30 @@
         mobileNote: 'Note: Nova & Piko are automatically disabled on smartphones (≤ 680px) to keep mobile play uncluttered.',
       },
       changelog: {
-        version: 'v1.19',
+        version: 'v1.20',
         versionBtnTitle: 'View latest update & release notes',
         kicker: 'RELEASE NOTES',
         title: 'What’s New in ZeroToN?',
         updatedLabel: 'Updated on',
         date: 'Jan 2, 2027',
-        headline: 'Strict Language Detection, ?lang Direct Links & Version History',
+        headline: 'Leaderboard Now First in Tab Order',
         changes: [
-          'Stricter automatic language detection: only German-language browsers (de, de-DE, de-AT, de-CH) start in German — all other languages worldwide default cleanly to English (no timezone or secondary-language false positives).',
-          'Direct language URL parameters: share ?lang=en or ?lang=de to open ZeroToN directly in English or German with highest priority.',
-          'Cleaner live language switching: open notification toasts and dynamic UI labels now update cleanly without mixed-language text.',
-          'New collapsible Version History right inside this window so past release notes (starting with v1.18) remain archived.',
+          'Moved the global Leaderboard (All-Time & This Week) to Tab #1 as the default view, with the Hall of Fame right next to it in Tab #2.',
         ],
         historyShow: 'Show older versions ({count}) ▾',
         historyHide: 'Hide older versions ▴',
         history: [
+          {
+            version: 'v1.19',
+            date: 'Jan 2, 2027',
+            headline: 'Strict Language Detection, ?lang Direct Links & Version History',
+            changes: [
+              'Stricter automatic language detection: only German-language browsers (de, de-DE, de-AT, de-CH) start in German — all other languages worldwide default cleanly to English (no timezone or secondary-language false positives).',
+              'Direct language URL parameters: share ?lang=en or ?lang=de to open ZeroToN directly in English or German with highest priority.',
+              'Cleaner live language switching: open notification toasts and dynamic UI labels now update cleanly without mixed-language text.',
+              'New collapsible Version History right inside this window so past release notes (starting with v1.18) remain archived.',
+            ],
+          },
           {
             version: 'v1.18',
             date: 'Jan 1, 2027',

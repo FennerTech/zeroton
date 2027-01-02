@@ -20,7 +20,7 @@ const VISITOR_COUNTER_SCRIPT_ID = 'zeroton-visitor-counter-script';
 
 const appState = {
   localUser: null,
-  activeTab: 'hof',
+  activeTab: 'leaderboard',
   hofRarityFilter: 'all',
   leaderboardMode: 'all',
   counterState: { count: 0, totalHoFCount: 0, totalHoFHasMore: false, liveKpm: 0 },
